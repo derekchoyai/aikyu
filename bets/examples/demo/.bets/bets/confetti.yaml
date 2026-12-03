@@ -1,0 +1,115 @@
+id: confetti
+title: Confetti when a card is opened
+owner: sam
+created_at: 2026-08-10T12:00:00.000Z
+status: decided
+hypothesis: A celebration animation will make recipients reply more often.
+primary_metric:
+  name: reply_rate_7d
+  kind: rate
+  direction: increase
+  threshold: 0.2
+  kill_threshold: 0.12
+guardrail:
+  name: load_time_p75_s
+  kind: mean
+  direction: decrease
+  limit: 2.5
+window_days: 21
+review_date: 2026-09-07
+kill_rule: Remove if reply_rate_7d is below 0.12 after 21 days with n >= 100.
+prediction: 0.6
+links:
+  branches:
+    - feat/confetti
+  sessions: []
+  flag: confetti
+  experiment: null
+  follows: null
+effort_from: 2026-08-10T12:00:00.000Z
+live_at: 2026-08-14
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-10T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-10T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: reply_rate_7d
+    value: 0.11
+    baseline: 0.12
+    n: 950
+    method: flag_comparison
+    window:
+      from: 2026-08-14
+      to: 2026-09-07
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-07T12:00:00.000Z
+  - metric: load_time_p75_s
+    value: 2.1
+    baseline: null
+    n: 950
+    method: flag_comparison
+    window:
+      from: 2026-08-14
+      to: 2026-09-07
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-07T12:00:00.000Z
+effort:
+  updated_at: 2026-08-10T18:00:00.000Z
+  sessions:
+    demo-confetti-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 27900
+      cache_write_tokens: 120000
+      cache_read_tokens: 558000
+      cost_usd: 3.1
+      active_minutes: 24
+      first: 2026-08-10T10:00:00.000Z
+      last: 2026-08-10T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-confetti-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 27900
+      cache_write_tokens: 120000
+      cache_read_tokens: 558000
+      cost_usd: 3.1
+      active_minutes: 24
+      first: 2026-08-10T10:00:00.000Z
+      last: 2026-08-10T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-09-07T12:00:00.000Z
+    due: 2026-09-07
+    outcome: miss
+    reasons:
+      - reply_rate_7d is 0.11, which misses the threshold of 0.2 (increase).
+    recommendation: kill
+    recommendation_reasons:
+      - "The kill rule is met: Remove if reply_rate_7d is below 0.12 after 21 days with n >= 100."
+    file: .bets/reviews/confetti-2026-09-07.md
+decision:
+  value: kill
+  why: No lift, and it was a guess dressed as a feature.
+  by: sam
+  at: 2026-09-07T12:00:00.000Z
+  human_hours: null
+  recommendation: kill
+decided_at: 2026-09-07T12:00:00.000Z

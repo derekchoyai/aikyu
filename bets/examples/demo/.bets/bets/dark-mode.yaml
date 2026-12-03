@@ -1,0 +1,115 @@
+id: dark-mode
+title: Dark mode
+owner: sam
+created_at: 2026-09-08T12:00:00.000Z
+status: decided
+hypothesis: Dark mode will raise weekly active senders.
+primary_metric:
+  name: weekly_active_senders
+  kind: count
+  direction: increase
+  threshold: 900
+  kill_threshold: 700
+guardrail:
+  name: crash_rate
+  kind: rate
+  direction: decrease
+  limit: 0.01
+window_days: 21
+review_date: 2026-10-05
+kill_rule: Remove if weekly_active_senders is below 700 after 21 days with n >= 100.
+prediction: 0.3
+links:
+  branches:
+    - feat/dark-mode
+  sessions: []
+  flag: dark-mode
+  experiment: null
+  follows: null
+effort_from: 2026-09-08T12:00:00.000Z
+live_at: 2026-09-10
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-09-08T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-09-08T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: weekly_active_senders
+    value: 880
+    baseline: 870
+    n: 4000
+    method: flag_comparison
+    window:
+      from: 2026-09-10
+      to: 2026-10-05
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-10-05T12:00:00.000Z
+  - metric: crash_rate
+    value: 0.004
+    baseline: null
+    n: 4000
+    method: flag_comparison
+    window:
+      from: 2026-09-10
+      to: 2026-10-05
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-10-05T12:00:00.000Z
+effort:
+  updated_at: 2026-09-08T18:00:00.000Z
+  sessions:
+    demo-dark-mode-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 44100
+      cache_write_tokens: 120000
+      cache_read_tokens: 882000
+      cost_usd: 4.9
+      active_minutes: 35
+      first: 2026-09-08T10:00:00.000Z
+      last: 2026-09-08T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-dark-mode-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 44100
+      cache_write_tokens: 120000
+      cache_read_tokens: 882000
+      cost_usd: 4.9
+      active_minutes: 35
+      first: 2026-09-08T10:00:00.000Z
+      last: 2026-09-08T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-10-05T12:00:00.000Z
+    due: 2026-10-05
+    outcome: miss
+    reasons:
+      - weekly_active_senders is 880, which misses the threshold of 900 (increase).
+    recommendation: iterate
+    recommendation_reasons:
+      - It missed the threshold but did not cross the kill line, so there is something to iterate on.
+    file: .bets/reviews/dark-mode-2026-10-05.md
+decision:
+  value: iterate
+  why: Flat. People asked for it, but it doesn't change behaviour. Leave it in, stop investing.
+  by: sam
+  at: 2026-10-05T12:00:00.000Z
+  human_hours: null
+  recommendation: iterate
+decided_at: 2026-10-05T12:00:00.000Z

@@ -1,0 +1,63 @@
+{
+  "name": "hone-bets",
+  "version": "0.1.0",
+  "description": "Treat every feature as a bet: write down what you expect before you build, see what the coding agent spent on it, check the result on a set date, and keep a track record of your product calls.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "hone-bets": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "schema",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test .test-dist/test/*.test.js",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "product-management",
+    "claude-code",
+    "experiments",
+    "calibration",
+    "feature-flags",
+    "posthog",
+    "ai-coding",
+    "decision-journal",
+    "hone"
+  ],
+  "dependencies": {
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "ajv": "^8.17.1",
+    "typescript": "^5.5.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/derekchoyai/hone.git",
+    "directory": "bets"
+  },
+  "homepage": "https://github.com/derekchoyai/hone/tree/main/bets#readme",
+  "bugs": {
+    "url": "https://github.com/derekchoyai/hone/issues"
+  },
+  "author": "Derek Choy"
+}

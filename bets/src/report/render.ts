@@ -1,0 +1,59 @@
+// Copyright 2026 Derek Choy. Licensed under the Apache License, Version 2.0.
+
+import type { Report } from "./calibration.js";
+import type { EffortTotals } from "../effort/rollup.js";
+
+export const usd = (v: number | null | undefined) => (v == null ? "n/a" : `$${v.toFixed(2)}`);
+export const pct = (v: number | null | undefined) => (v == null ? "n/a" : `${Math.round(v * 100)}%`);
+export const int = (v: number) => v.toLocaleString("en-US");
+
+export function table(headers: string[], rows: (string | number)[][]): string {
+  const all = [headers, ...rows.map((r) => r.map(String))];
+  const w = headers.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
+  const line = (r: string[]) => r.map((c, i) => c.padEnd(w[i]!)).join("  ").trimEnd();
+  return [line(headers), line(w.map((n) => "-".repeat(n))), ...all.slice(1).map(line)].join("\n");
+}
+
+export function mdTable(headers: string[], rows: (string | number)[][]): string {
+  return [`| ${headers.join(" | ")} |`, `|${headers.map(() => "---").join("|")}|`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
+}
+
+export function effortLine(t: EffortTotals): string {
+  const unpriced = t.unpriced_models.length ? ` + unpriced: ${t.unpriced_models.join(", ")}` : "";
+  return `${usd(t.cost_usd)}${unpriced} · ${int(t.total_tokens)} tokens · ${t.active_minutes} active min · ${t.sessions} session(s)`;
+}
+
+export function renderReport(r: Report): string {
+  const n = `(n=${r.resolved})`;
+  const out: string[] = [];
+  out.push(`# Track record`);
+  out.push("");
+  out.push(`Generated ${r.generated_on}${r.filters.owner ? ` · owner ${r.filters.owner}` : ""}${r.filters.since ? ` · since ${r.filters.since}` : ""} · ${r.bets} bet(s), ${r.resolved} resolved, ${r.inconclusive} inconclusive`);
+  if (r.early_signal) out.push("", `> Fewer than 10 resolved bets: treat these as early signals, not a verdict.`);
+  out.push("", "## How good are your calls?", "");
+  out.push(mdTable(["Measure", "Value", "Based on"], [
+    ["Hit rate", pct(r.hit_rate), n],
+    ["Brier score (lower is better; 0.25 = always saying 50%)", r.brier ?? "n/a", n],
+    ["Brier if you always predicted your own hit rate", r.brier_base_rate_reference ?? "n/a", n],
+    ["Overconfidence (mean prediction - hit rate)", r.overconfidence == null ? "n/a" : `${r.overconfidence > 0 ? "+" : ""}${Math.round(r.overconfidence * 100)} pts`, n],
+  ]));
+  out.push("", "Calibration: when you said X, how often did it hit?", "");
+  out.push(mdTable(["You said", "Bets", "Mean prediction", "Actually hit"], r.buckets.map((b) => [b.range, b.n, pct(b.mean_prediction), pct(b.hit_rate)])));
+  out.push("", "## What did it cost?", "");
+  out.push(mdTable(["Measure", "Value", "Based on"], [
+    ["Agent spend, all bets (API-equivalent)", usd(r.total_agent_cost_usd), `${r.bets} bet(s)`],
+    ["Cost per kept bet", usd(r.cost_per_kept_bet_usd), `${r.decided.keep} kept`],
+    ["Spend on killed bets", usd(r.spend_on_killed_usd), `${r.decided.kill} killed`],
+  ]));
+  if (r.unpriced_models.length) out.push("", `Cost excludes models with no price entry: ${r.unpriced_models.join(", ")}.`);
+  out.push("", "## Discipline", "");
+  out.push(mdTable(["Measure", "Value", "Based on"], [
+    ["Reviews done within 7 days of the review date", pct(r.review_discipline.share), `${r.review_discipline.reviews} review(s)`],
+    ["Overdue now", r.review_discipline.overdue.length ? r.review_discipline.overdue.join(", ") : "none", ""],
+    ["Median days from review date to decision", r.median_days_to_decision ?? "n/a", `${r.decided.keep + r.decided.iterate + r.decided.kill} decision(s)`],
+    ["Decisions that matched the recommendation", pct(r.decision_agreement.share), `${r.decision_agreement.decisions} decision(s)`],
+  ]));
+  out.push("", "High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.");
+  out.push("", "Calibration is informative only. It does not change any Hone AI-Q score.");
+  return out.join("\n") + "\n";
+}

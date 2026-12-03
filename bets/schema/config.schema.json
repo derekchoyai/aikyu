@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/derekchoyai/hone/bets/schema/config.schema.json",
+  "title": "Config",
+  "description": ".bets/config.yaml. Never holds secrets.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer"
+    },
+    "owner": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "adapter": {
+      "enum": [
+        "manual",
+        "posthog"
+      ]
+    },
+    "repo_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "transcripts_dir": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pricing": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "idle_gap_minutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "default_window_days": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/derekchoyai/hone/bets/schema/policy.schema.json",
+  "title": "Policy",
+  "description": ".bets/policy.yaml: what people decided must never be tested.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer"
+    },
+    "min_sample": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "require_guardrail": {
+      "type": "boolean"
+    },
+    "max_extends_without_force": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "never_test": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "rule"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "sensitive_areas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

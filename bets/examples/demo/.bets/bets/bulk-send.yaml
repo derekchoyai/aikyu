@@ -1,0 +1,141 @@
+id: bulk-send
+title: Send one card to a whole team
+owner: sam
+created_at: 2026-08-03T12:00:00.000Z
+status: decided
+hypothesis: Managers who can send to a whole team at once will send more cards.
+primary_metric:
+  name: cards_per_sender_30d
+  kind: mean
+  direction: increase
+  threshold: 3
+  kill_threshold: 1.5
+guardrail:
+  name: unsubscribe_rate
+  kind: rate
+  direction: decrease
+  limit: 0.02
+window_days: 21
+review_date: 2026-09-01
+kill_rule: Remove if cards_per_sender_30d is below 1.5 after 21 days with n >= 100.
+prediction: 0.7
+links:
+  branches:
+    - feat/bulk-send
+  sessions: []
+  flag: bulk-send
+  experiment: null
+  follows: null
+effort_from: 2026-08-03T12:00:00.000Z
+live_at: 2026-08-08
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-03T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-03T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: cards_per_sender_30d
+    value: 3.6
+    baseline: 2.4
+    n: 820
+    method: flag_comparison
+    window:
+      from: 2026-08-08
+      to: 2026-09-01
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-01T12:00:00.000Z
+  - metric: unsubscribe_rate
+    value: 0.011
+    baseline: null
+    n: 820
+    method: flag_comparison
+    window:
+      from: 2026-08-08
+      to: 2026-09-01
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-01T12:00:00.000Z
+effort:
+  updated_at: 2026-08-03T18:00:00.000Z
+  sessions:
+    demo-bulk-send-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 41400
+      cache_write_tokens: 120000
+      cache_read_tokens: 828000
+      cost_usd: 4.6
+      active_minutes: 35.5
+      first: 2026-08-03T10:00:00.000Z
+      last: 2026-08-03T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-bulk-send-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 41400
+      cache_write_tokens: 120000
+      cache_read_tokens: 828000
+      cost_usd: 4.6
+      active_minutes: 35.5
+      first: 2026-08-03T10:00:00.000Z
+      last: 2026-08-03T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-bulk-send-3:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 41400
+      cache_write_tokens: 120000
+      cache_read_tokens: 828000
+      cost_usd: 4.6
+      active_minutes: 35.5
+      first: 2026-08-03T10:00:00.000Z
+      last: 2026-08-03T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-bulk-send-4:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 41400
+      cache_write_tokens: 120000
+      cache_read_tokens: 828000
+      cost_usd: 4.6
+      active_minutes: 35.5
+      first: 2026-08-03T10:00:00.000Z
+      last: 2026-08-03T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-09-01T12:00:00.000Z
+    due: 2026-09-01
+    outcome: hit
+    reasons:
+      - cards_per_sender_30d is 3.6, which meets the threshold of 3 (increase).
+    recommendation: keep
+    recommendation_reasons:
+      - The primary metric met the threshold without breaching the guardrail.
+    file: .bets/reviews/bulk-send-2026-09-01.md
+decision:
+  value: keep
+  why: Clear win and unsubscribes stayed flat.
+  by: sam
+  at: 2026-09-01T12:00:00.000Z
+  human_hours: null
+  recommendation: keep
+decided_at: 2026-09-01T12:00:00.000Z

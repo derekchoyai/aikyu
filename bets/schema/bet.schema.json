@@ -1,0 +1,389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/derekchoyai/hone/bets/schema/bet.schema.json",
+  "title": "Bet",
+  "description": "One feature framed as a falsifiable expectation. Stored at .bets/bets/<id>.yaml.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "owner",
+    "created_at",
+    "status",
+    "hypothesis",
+    "primary_metric",
+    "guardrail",
+    "window_days",
+    "review_date",
+    "kill_rule",
+    "prediction",
+    "links",
+    "effort_from",
+    "policy_confirmations",
+    "evidence",
+    "reviews"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "open",
+        "live",
+        "in_review",
+        "decided"
+      ]
+    },
+    "hypothesis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "primary_metric": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "name",
+            "kind",
+            "direction"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "enum": [
+                "rate",
+                "count",
+                "mean",
+                "custom"
+              ]
+            },
+            "query": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            },
+            "denominator_event": {
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "increase",
+                "decrease"
+              ],
+              "description": "The metric's good direction."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "threshold",
+            "kill_threshold"
+          ],
+          "properties": {
+            "threshold": {
+              "type": "number",
+              "description": "Absolute value that counts as a win (>= for increase, <= for decrease)."
+            },
+            "kill_threshold": {
+              "type": "number",
+              "description": "Absolute value at which the kill rule fires (below it for increase, above it for decrease)."
+            }
+          }
+        }
+      ]
+    },
+    "guardrail": {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "name",
+            "kind",
+            "direction"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "enum": [
+                "rate",
+                "count",
+                "mean",
+                "custom"
+              ]
+            },
+            "query": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            },
+            "denominator_event": {
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "increase",
+                "decrease"
+              ],
+              "description": "The metric's good direction."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "anyOf": [
+            {
+              "required": [
+                "limit"
+              ]
+            },
+            {
+              "required": [
+                "tolerance"
+              ]
+            }
+          ],
+          "properties": {
+            "limit": {
+              "type": "number",
+              "description": "Absolute bound the guardrail must not cross in the wrong direction."
+            },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Max relative move the wrong way vs. baseline, e.g. 0.1 = 10%."
+            }
+          }
+        }
+      ]
+    },
+    "window_days": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "review_date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "kill_rule": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prediction": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.95
+    },
+    "links": {
+      "type": "object",
+      "required": [
+        "branches",
+        "sessions"
+      ],
+      "properties": {
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "flag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "experiment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "follows": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "effort_from": {
+      "type": "string"
+    },
+    "live_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "policy_confirmations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule",
+          "applies",
+          "confirmed_by",
+          "at"
+        ]
+      }
+    },
+    "sensitive_areas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "extends": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "evidence.schema.json"
+      }
+    },
+    "effort": {
+      "type": "object",
+      "properties": {
+        "updated_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "calls",
+              "input_tokens",
+              "output_tokens",
+              "cache_write_tokens",
+              "cache_read_tokens",
+              "cost_usd",
+              "active_minutes",
+              "first",
+              "last",
+              "models",
+              "unpriced_models"
+            ],
+            "properties": {
+              "calls": {
+                "type": "number",
+                "minimum": 0
+              },
+              "input_tokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "output_tokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cache_write_tokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cache_read_tokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cost_usd": {
+                "type": "number",
+                "minimum": 0
+              },
+              "active_minutes": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "description": "Per-session aggregates (token counts, times, model names). Kept so totals survive transcript cleanup."
+    },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "at",
+          "outcome",
+          "reasons",
+          "recommendation",
+          "file"
+        ],
+        "properties": {
+          "outcome": {
+            "enum": [
+              "hit",
+              "miss",
+              "guardrail_breach",
+              "inconclusive"
+            ]
+          },
+          "due": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      }
+    },
+    "decision": {
+      "oneOf": [
+        {
+          "$ref": "decision.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decided_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

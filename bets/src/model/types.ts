@@ -1,0 +1,172 @@
+// Copyright 2026 Derek Choy. Licensed under the Apache License, Version 2.0.
+
+export type Direction = "increase" | "decrease";
+export type MetricKind = "rate" | "count" | "mean" | "custom";
+export type Method = "experiment" | "flag_comparison" | "before_after" | "manual";
+export type Status = "draft" | "open" | "live" | "in_review" | "decided";
+export type Outcome = "hit" | "miss" | "guardrail_breach" | "inconclusive";
+export type DecisionValue = "keep" | "iterate" | "kill" | "extend";
+
+export interface MetricSpec {
+  name: string;
+  kind: MetricKind;
+  /** Adapter-specific query, e.g. HogQL for PostHog. */
+  query?: string;
+  event?: string;
+  denominator_event?: string;
+  /** The metric's good direction. */
+  direction: Direction;
+}
+
+export interface PrimaryMetric extends MetricSpec {
+  /** Absolute value the metric must reach (>= for increase, <= for decrease). */
+  threshold: number;
+  /**
+   * Absolute value at which the kill rule fires (below it for an increase metric,
+   * above it for a decrease metric). Structured so code can check it.
+   */
+  kill_threshold: number;
+}
+
+export interface GuardrailMetric extends MetricSpec {
+  /** Absolute bound the guardrail must not cross in the wrong direction. */
+  limit?: number;
+  /** Max relative move in the wrong direction vs. baseline, e.g. 0.1 = 10%. */
+  tolerance?: number;
+}
+
+export interface Evidence {
+  metric: string;
+  value: number | null;
+  baseline?: number | null;
+  n: number | null;
+  method: Method;
+  window: { from: string; to: string };
+  caveats: string[];
+  source: string;
+  fetched_at: string;
+  /** Qualitative note (feedback). Notes never feed the outcome. */
+  note?: string;
+}
+
+export interface PolicyConfirmation {
+  rule: string;
+  applies: boolean;
+  confirmed_by: string;
+  at: string;
+}
+
+/** Per-session effort aggregate. Token counts, times and model names only, never content. */
+export interface SessionEffort {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_write_tokens: number;
+  cache_read_tokens: number;
+  /** API-equivalent USD for the calls that have a price. See unpriced_models for the rest. */
+  cost_usd: number;
+  active_minutes: number;
+  first: string;
+  last: string;
+  models: string[];
+  unpriced_models: string[];
+}
+
+export interface Review {
+  at: string;
+  /** The review date in force when this review ran. */
+  due?: string;
+  outcome: Outcome;
+  reasons: string[];
+  recommendation: DecisionValue | null;
+  recommendation_reasons: string[];
+  file: string;
+}
+
+export interface Decision {
+  value: DecisionValue;
+  why: string;
+  by: string;
+  at: string;
+  human_hours: number | null;
+  /** The recommendation on record when the person decided. */
+  recommendation: DecisionValue | null;
+}
+
+export interface Bet {
+  id: string;
+  title: string;
+  description?: string;
+  owner: string;
+  created_at: string;
+  status: Status;
+  hypothesis: string;
+  primary_metric: PrimaryMetric;
+  guardrail: GuardrailMetric;
+  window_days: number;
+  review_date: string;
+  kill_rule: string;
+  /** Probability 0.05–0.95 that the primary metric hits without breaching the guardrail. */
+  prediction: number;
+  links: {
+    branches: string[];
+    sessions: string[];
+    flag: string | null;
+    experiment: string | null;
+    follows: string | null;
+  };
+  /** Effort is counted from this time (defaults to created_at). */
+  effort_from: string;
+  live_at: string | null;
+  policy_confirmations: PolicyConfirmation[];
+  sensitive_areas: string[];
+  extends: number;
+  evidence: Evidence[];
+  /** Snapshot of per-session effort, so totals survive transcript cleanup. */
+  effort: { updated_at: string | null; sessions: Record<string, SessionEffort> };
+  reviews: Review[];
+  decision: Decision | null;
+  decided_at: string | null;
+}
+
+export interface Policy {
+  version: number;
+  min_sample: number;
+  require_guardrail: boolean;
+  max_extends_without_force: number;
+  never_test: { id: string; rule: string }[];
+  sensitive_areas: string[];
+}
+
+export interface Config {
+  version: number;
+  owner: string | null;
+  adapter: "manual" | "posthog";
+  /** Extra paths this repo has lived at (other machines, worktrees). */
+  repo_paths: string[];
+  transcripts_dir: string | null;
+  pricing: string | null;
+  idle_gap_minutes: number;
+  default_window_days: number;
+}
+
+export interface PriceEntry {
+  input: number;
+  output: number;
+  cache_write_5m: number;
+  cache_write_1h: number;
+  cache_read: number;
+}
+
+export interface ModelPrice extends PriceEntry {
+  /** Prices for fast mode, if the model offers it. Without them, fast calls are unpriced. */
+  fast?: Partial<PriceEntry>;
+}
+
+export interface Pricing {
+  as_of: string;
+  currency: string;
+  /** Model id (exact, or ending in * as a prefix match) → USD per million tokens. */
+  models: Record<string, ModelPrice>;
+  source?: string;
+}

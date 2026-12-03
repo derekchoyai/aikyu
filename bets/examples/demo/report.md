@@ -1,0 +1,44 @@
+# Track record
+
+Generated 2026-12-03 · 8 bet(s), 6 resolved, 1 inconclusive
+
+> Fewer than 10 resolved bets: treat these as early signals, not a verdict.
+
+## How good are your calls?
+
+| Measure | Value | Based on |
+|---|---|---|
+| Hit rate | 17% | (n=6) |
+| Brier score (lower is better; 0.25 = always saying 50%) | 0.3171 | (n=6) |
+| Brier if you always predicted your own hit rate | 0.1389 | (n=6) |
+| Overconfidence (mean prediction - hit rate) | +43 pts | (n=6) |
+
+Calibration: when you said X, how often did it hit?
+
+| You said | Bets | Mean prediction | Actually hit |
+|---|---|---|---|
+| 5-34% | 1 | 30% | 0% |
+| 35-64% | 2 | 50% | 0% |
+| 65-95% | 3 | 75% | 33% |
+
+## What did it cost?
+
+| Measure | Value | Based on |
+|---|---|---|
+| Agent spend, all bets (API-equivalent) | $179.90 | 8 bet(s) |
+| Cost per kept bet | $179.90 | 1 kept |
+| Spend on killed bets | $71.10 | 2 killed |
+
+## Discipline
+
+| Measure | Value | Based on |
+|---|---|---|
+| Reviews done within 7 days of the review date | 100% | 7 review(s) |
+| Overdue now | slack-share |  |
+| Median days from review date to decision | 0 | 6 decision(s) |
+| Decisions that matched the recommendation | 83% | 6 decision(s) |
+
+High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.
+
+Calibration is informative only. It does not change any Hone AI-Q score.
+

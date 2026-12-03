@@ -1,0 +1,87 @@
+// Rebuilds examples/demo/.bets by driving the real CLI. Everything here is SYNTHETIC:
+// "Kudos Cards" is a made-up product, and the readings and agent effort are invented to
+// show what a few months of bets look like. Run from bets/: node examples/demo/build-demo.mjs
+
+import { spawnSync, execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import YAML from "yaml";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const CLI = join(here, "..", "..", "dist", "cli.js");
+const repo = mkdtempSync(join(tmpdir(), "kudos-"));
+const home = mkdtempSync(join(tmpdir(), "kudos-home-"));
+execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+
+function cli(today, ...args) {
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8", env: { ...process.env, HONE_BETS_TODAY: today, HONE_HOME: home, HONE_BETS_TRANSCRIPTS: join(repo, "none") } });
+  if (r.status !== 0) throw new Error(`${args.join(" ")}\n${r.stdout}${r.stderr}`);
+  return r.stdout;
+}
+
+function effort(id, cost, minutes, sessions) {
+  const p = join(repo, ".bets", "bets", `${id}.yaml`);
+  const bet = YAML.parse(readFileSync(p, "utf8"));
+  const per = (x) => Math.round((x / sessions) * 100) / 100;
+  for (let i = 0; i < sessions; i++) {
+    const day = bet.created_at.slice(0, 10);
+    bet.effort.sessions[`demo-${id}-${i + 1}`] = {
+      calls: 40, input_tokens: 9000, output_tokens: Math.round(cost * 9000 / sessions), cache_write_tokens: 120000, cache_read_tokens: Math.round(cost * 180000 / sessions),
+      cost_usd: per(cost), active_minutes: per(minutes), first: `${day}T10:00:00.000Z`, last: `${day}T12:00:00.000Z`, models: ["claude-opus-5-5"], unpriced_models: [],
+    };
+  }
+  bet.effort.updated_at = `${bet.created_at.slice(0, 10)}T18:00:00.000Z`;
+  writeFileSync(p, YAML.stringify(bet, { lineWidth: 100 }));
+}
+
+cli("2026-08-01", "init", "--owner", "sam");
+const ok = ["--policy-ok", "consent,regulated-claims"];
+
+// [id, title, hypothesis, metric, threshold, kill, guardrail, limit, p, open, live, review, readings, decision, why, cost, minutes, sessions]
+const bets = [
+  ["bulk-send", "Send one card to a whole team", "Managers who can send to a whole team at once will send more cards.", "cards_per_sender_30d", 3, 1.5, "unsubscribe_rate", 0.02, 0.7,
+    "2026-08-03", "2026-08-08", "2026-09-01", [[3.6, 820, 2.4], [0.011, 820]], "keep", "Clear win and unsubscribes stayed flat.", 18.4, 142, 4],
+  ["ai-message-draft", "Draft the card message with AI", "Senders stuck on a blank card will finish more cards if we draft a message for them.", "card_completion_rate", 0.6, 0.45, "avg_message_chars", 60, 0.8,
+    "2026-08-05", "2026-08-12", "2026-09-05", [[0.63, 1410, 0.52], [41, 1410]], "iterate", "More cards finished, but they got generic. Fix the drafts before keeping.", 31.7, 260, 6, "increase"],
+  ["confetti", "Confetti when a card is opened", "A celebration animation will make recipients reply more often.", "reply_rate_7d", 0.2, 0.12, "load_time_p75_s", 2.5, 0.6,
+    "2026-08-10", "2026-08-14", "2026-09-07", [[0.11, 950, 0.12], [2.1, 950]], "kill", "No lift, and it was a guess dressed as a feature.", 6.2, 48, 2],
+  ["group-gifts", "Chip in for a group gift", "Letting a group pool money for a gift card will raise revenue per card.", "gift_attach_rate", 0.08, 0.03, "refund_rate", 0.05, 0.4,
+    "2026-08-18", "2026-08-25", "2026-09-22", [[0.035, 640, 0.0], [0.03, 120]], "kill", "Barely used and payments support cost was real.", 64.9, 510, 11],
+  ["reminders", "Birthday reminders", "A reminder 3 days before a teammate's birthday will raise cards sent.", "cards_per_sender_30d", 3.2, 2, "unsubscribe_rate", 0.02, 0.75,
+    "2026-09-02", "2026-09-06", "2026-10-01", [[3.5, 1100, 2.9], [0.034, 1100]], "iterate", "Works, but too many people unsubscribed. Make reminders opt-in.", 12.3, 95, 3],
+  ["dark-mode", "Dark mode", "Dark mode will raise weekly active senders.", "weekly_active_senders", 900, 700, "crash_rate", 0.01, 0.3,
+    "2026-09-08", "2026-09-10", "2026-10-05", [[880, 4000, 870], [0.004, 4000]], "iterate", "Flat. People asked for it, but it doesn't change behaviour. Leave it in, stop investing.", 9.8, 70, 2],
+  ["slack-share", "Share a card to Slack", "Cards shared to Slack will bring in new senders.", "new_senders_from_share_30d", 40, 10, "spam_reports", 3, 0.55,
+    "2026-09-15", "2026-09-20", "2026-10-15", [[46, 46, 0], [1, 46]], null],
+  ["video-cards", "Record a video card", "A short video will make cards feel more personal and raise replies.", "reply_rate_7d", 0.2, 0.12, "upload_fail_rate", 0.05, 0.65,
+    "2026-10-20", null, "2026-12-20", [], null],
+];
+
+for (const [id, title, hyp, metric, threshold, kill, guard, limit, p, opened, live, review, readings, decision, why, cost, minutes, sessions, gdir] of bets) {
+  cli(opened, "open", "--id", id, "--title", title, "--hypothesis", hyp, "--metric", metric, "--threshold", String(threshold), "--kill-at", String(kill),
+    "--guardrail", guard, "--limit", String(limit), "--guardrail-direction", gdir ?? "decrease", "--review", review, "--p", String(p), "--branch", `feat/${id}`, ...ok,
+    "--kind", metric.includes("_per_") ? "mean" : threshold >= 1 ? "count" : "rate",
+    "--guardrail-kind", limit >= 1 ? "mean" : "rate");
+  if (cost) effort(id, cost, minutes, sessions);
+  if (!live) continue;
+  cli(live, "live", id, "--date", live, "--flag", id);
+  if (!readings.length) continue;
+  const [[v, n, base], [gv, gn]] = readings;
+  cli(review, "record", id, "--metric", metric, "--value", String(v), "--n", String(n), "--baseline", String(base), "--method", "flag_comparison", "--source", "demo (synthetic)");
+  cli(review, "record", id, "--metric", guard, "--value", String(gv), "--n", String(gn), "--method", "flag_comparison", "--source", "demo (synthetic)");
+  cli(review, "review", id);
+  if (decision) cli(review, "decide", id, decision, "--why", why, "--by", "sam");
+  else cli(review, "decide", id, "extend", "--review", "2026-11-15", "--why", "Only 46 new senders; give it until mid-November.", "--by", "sam");
+}
+effort("slack-share", 14.1, 120, 3);
+effort("video-cards", 22.5, 180, 4);
+cli("2026-11-20", "note", "slack-share", "Two customers asked for Teams sharing instead of Slack.");
+
+const out = join(here, ".bets");
+rmSync(out, { recursive: true, force: true });
+cpSync(join(repo, ".bets"), out, { recursive: true });
+writeFileSync(join(here, "report.md"), cli("2026-12-03", "report"));
+console.log(cli("2026-12-03", "list"));
+console.log(readFileSync(join(here, "report.md"), "utf8"));

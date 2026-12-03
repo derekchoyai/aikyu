@@ -1,0 +1,232 @@
+id: group-gifts
+title: Chip in for a group gift
+owner: sam
+created_at: 2026-08-18T12:00:00.000Z
+status: decided
+hypothesis: Letting a group pool money for a gift card will raise revenue per card.
+primary_metric:
+  name: gift_attach_rate
+  kind: rate
+  direction: increase
+  threshold: 0.08
+  kill_threshold: 0.03
+guardrail:
+  name: refund_rate
+  kind: rate
+  direction: decrease
+  limit: 0.05
+window_days: 21
+review_date: 2026-09-22
+kill_rule: Remove if gift_attach_rate is below 0.03 after 21 days with n >= 100.
+prediction: 0.4
+links:
+  branches:
+    - feat/group-gifts
+  sessions: []
+  flag: group-gifts
+  experiment: null
+  follows: null
+effort_from: 2026-08-18T12:00:00.000Z
+live_at: 2026-08-25
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-18T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-18T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: gift_attach_rate
+    value: 0.035
+    baseline: 0
+    n: 640
+    method: flag_comparison
+    window:
+      from: 2026-08-25
+      to: 2026-09-22
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-22T12:00:00.000Z
+  - metric: refund_rate
+    value: 0.03
+    baseline: null
+    n: 120
+    method: flag_comparison
+    window:
+      from: 2026-08-25
+      to: 2026-09-22
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-22T12:00:00.000Z
+effort:
+  updated_at: 2026-08-18T18:00:00.000Z
+  sessions:
+    demo-group-gifts-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-3:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-4:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-5:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-6:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-7:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-8:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-9:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-10:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-group-gifts-11:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 53100
+      cache_write_tokens: 120000
+      cache_read_tokens: 1062000
+      cost_usd: 5.9
+      active_minutes: 46.36
+      first: 2026-08-18T10:00:00.000Z
+      last: 2026-08-18T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-09-22T12:00:00.000Z
+    due: 2026-09-22
+    outcome: miss
+    reasons:
+      - gift_attach_rate is 0.035, which misses the threshold of 0.08 (increase).
+    recommendation: iterate
+    recommendation_reasons:
+      - It missed the threshold but did not cross the kill line, so there is something to iterate on.
+    file: .bets/reviews/group-gifts-2026-09-22.md
+decision:
+  value: kill
+  why: Barely used and payments support cost was real.
+  by: sam
+  at: 2026-09-22T12:00:00.000Z
+  human_hours: null
+  recommendation: iterate
+decided_at: 2026-09-22T12:00:00.000Z

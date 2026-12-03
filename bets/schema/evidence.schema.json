@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/derekchoyai/hone/bets/schema/evidence.schema.json",
+  "title": "Evidence",
+  "description": "One metric reading, or a qualitative note (note set, value null). Aggregates only, never user-level rows.",
+  "type": "object",
+  "required": [
+    "metric",
+    "value",
+    "n",
+    "method",
+    "window",
+    "caveats",
+    "source",
+    "fetched_at"
+  ],
+  "properties": {
+    "metric": {
+      "type": "string"
+    },
+    "value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "baseline": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "n": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Sample size behind the value."
+    },
+    "method": {
+      "enum": [
+        "experiment",
+        "flag_comparison",
+        "before_after",
+        "manual"
+      ]
+    },
+    "window": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "caveats": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source": {
+      "type": "string",
+      "description": "Adapter and query used. No secrets."
+    },
+    "fetched_at": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    }
+  }
+}

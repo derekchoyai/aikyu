@@ -1,0 +1,279 @@
+<div align="center">
+
+# Hone Bets
+
+**Building is cheap now. Deciding what stays is the job.**
+
+Treat every feature as a bet. Say what you expect before you build it, see what the coding agent
+spent on it, check the result on a set date, and keep an honest record of your calls.
+
+A Claude Code skill and a small local CLI. Apache-2.0. No servers, no telemetry.
+
+</div>
+
+---
+
+## Why this exists
+
+AI made shipping a feature cost an afternoon and a few dollars of tokens. So teams ship more,
+and let real usage decide what stays. That's the right instinct, with one catch: almost nobody
+writes down what they expected *before* building, records what it cost, or comes back to check.
+Products fill up with features nobody can justify, and builders never find out whether their
+instincts are any good.
+
+The evidence says those instincts are worse than we think. At Microsoft, only about a third of
+tested ideas improved the metric they were designed to improve
+([Kohavi et al.](https://ai.stanford.edu/~ronnyk/2012-09ACMRecSysNR.pdf)); in more mature products
+the share is lower. If two out of three ideas don't work, the skill that matters is not building
+faster. It's being honest, early and cheaply, about which ones worked.
+
+Hone Bets encodes one split of responsibilities:
+
+- **People set the rules of the bet**: what counts as working, what must not get worse, what
+  must never be tested, and when to pull the plug. Written down *before* the results exist.
+- **Code does the arithmetic**: cost, outcome, hit or miss, calibration. Deterministic, with
+  the formulas below, so anyone can recompute them.
+- **The AI writes the words**: drafts the bet with you in 60 seconds, writes the review memo,
+  and is mechanically blocked from citing a number that isn't in the facts.
+- **A named person decides**: keep, iterate, kill or extend, with a reason, on the record.
+
+Over time you get the thing no analytics tool gives you: **your own track record**. How often
+your bets hit, whether your 75% means 75%, and what each feature you kept really cost.
+
+## Try it in 30 seconds: what has the agent cost you?
+
+This reads the Claude Code transcripts already on your machine. No setup.
+
+```text
+$ hone-bets spend
+
+Agent spend, last 30 days, this repo (API-equivalent)
+
+branch               cost     tokens       active min  sessions  bet
+-------------------  -------  -----------  ----------  --------  -------------------
+feat/group-gifts     $64.90   41,203,118   510         11        none
+feat/ai-drafts       $31.68   19,880,402   260         6         none
+feat/bulk-send       $18.40   11,571,230   142         4         none
+main                 $9.12    5,610,977    71          5         (main: not a feature)
+
+Total $124.10 · 78,265,727 tokens · 983 active min · 26 session(s)
+$114.98 (93%) went to branches with no bet: nobody wrote down what they were expected to do.
+```
+
+*(Illustrative numbers. Yours come from `~/.claude/projects`.)*
+
+## The loop
+
+```text
+You:   I'm going to add group gifts, where a team chips in for a gift card.
+Bets:  Want to open a bet for it first? Six quick questions.
+       What do you expect to happen? My guess from what you've said:
+       "Letting a group pool money will raise revenue per card."
+You:   Yes.
+Bets:  Which one number decides it? I'd suggest gift_attach_rate, the share of cards
+       with a gift attached. What would count as a win?
+You:   8%. And if it's under 3% we pull it.
+       ...guardrail, review date, your confidence, the policy check...
+Bets:  Opened bet group-gifts (review Sep 22). Branch feat/group-gifts is linked.
+       Prediction 40%. Win: gift_attach_rate >= 0.08. Kill: below 0.03.
+```
+
+Three weeks later, on review day:
+
+```text
+Bets:  group-gifts: MISS → recommends iterate.
+       gift_attach_rate reached 3.5% against an 8% target (n = 640, flag comparison).
+       It missed, but stayed above your 3% kill line... Agent cost $64.90 over 11 sessions.
+       Keep, iterate, kill, or more time? And in one sentence, why?
+You:   Kill. Barely used, and payments support cost was real.
+Bets:  Recorded: group-gifts → kill. Differs from the recommendation (iterate).
+       Removal checklist added to the review file.
+```
+
+And the track record (this is [`examples/demo`](examples/demo), a made-up product):
+
+```text
+$ hone-bets report
+
+| Measure                                              | Value   | Based on |
+|------------------------------------------------------|---------|----------|
+| Hit rate                                             | 17%     | (n=6)    |
+| Brier score (lower is better; 0.25 = always 50%)     | 0.3171  | (n=6)    |
+| Overconfidence (mean prediction - hit rate)          | +43 pts | (n=6)    |
+
+| You said | Bets | Mean prediction | Actually hit |
+|----------|------|-----------------|--------------|
+| 65-95%   | 3    | 75%             | 33%          |
+
+| Agent spend, all bets (API-equivalent) | $179.90 |
+| Cost per kept bet                      | $179.90 |
+| Spend on killed bets                   | $71.10  |
+```
+
+One feature in six earned its place, and this builder's confident calls hit a third of the time.
+That's normal, and it's exactly what's worth knowing.
+
+## Install
+
+> v0.1 is not on npm yet. Until it is, install from source.
+
+```bash
+git clone https://github.com/derekchoyai/hone && cd hone/bets && npm install && npm run build && npm link
+```
+
+Then add the skill to Claude Code as a plugin:
+
+```text
+/plugin marketplace add derekchoyai/hone
+/plugin install hone-bets@hone
+```
+
+In your product repo:
+
+```bash
+hone-bets init
+```
+
+Edit `.bets/policy.yaml` (what must never be tested), check the prices in `.bets/pricing.yaml`,
+commit `.bets/`, and say *"open a bet for &lt;the thing you're about to build&gt;"* in Claude Code.
+
+No analytics yet? That's fine: record readings by hand (`hone-bets record`). Using PostHog?
+Install the [PostHog MCP](https://posthog.com/docs/model-context-protocol/claude-code) and the
+skill will run the queries and record the results for you.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `hone-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
+| `hone-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
+| `hone-bets open --title … --hypothesis … --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch |
+| `hone-bets status` | The bet on this branch, and its effort so far |
+| `hone-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
+| `hone-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks it live; the window starts |
+| `hone-bets record <id> --metric m --value v --n n --method m [--baseline b]` | Adds a reading |
+| `hone-bets note <id> "text"` | Adds qualitative feedback (never changes the outcome) |
+| `hone-bets review <id> [--memo-file f] [--json]` | Evaluates, recommends, writes `.bets/reviews/<id>-<date>.md` |
+| `hone-bets decide <id> keep\|iterate\|kill\|extend --why "…"` | Records a person's decision |
+| `hone-bets report [--since d] [--owner o] [--format md\|json]` | Track record |
+| `hone-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
+
+Exit codes: 0 success, 1 user error (the message says how to fix it), 2 I/O failure.
+
+## How the numbers work
+
+Everything below is code, not a model. Tests pin each formula to a hand-worked example.
+
+**Agent cost.** Claude Code writes one JSONL transcript per session under
+`~/.claude/projects/`, with subagents in `<session>/subagents/`. A call counts toward a bet when
+its `cwd` is inside the repo, its `gitBranch` is one of the bet's branches (never `main`,
+`master` or a detached `HEAD`), and it happened between the bet opening and the decision.
+Calls in sessions you link by hand always count.
+
+- *De-duplication matters.* Claude Code writes one API response as several lines, one per
+  content block, each repeating the full token usage. Summing lines overstates cost by roughly
+  2–4×. Calls are counted once, by `message.id`.
+- *Cost* = Σ tokens × price, per model and token type: input, output, 5-minute cache writes,
+  1-hour cache writes (priced differently) and cache reads. Prices come from your
+  `pricing.yaml`, never from code. A model with no price shows as tokens with cost *unknown*,
+  never guessed. Fast mode needs its own prices.
+- *It's API-equivalent.* On a subscription plan you pay a flat fee. The number is still the
+  right one for comparing bets with each other.
+- *Active minutes* = sum of gaps of 5 minutes or less between consecutive calls in a session.
+- *Snapshots.* Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`).
+  So each bet keeps per-session aggregates (token counts, times, model names, never content)
+  in its own file, and totals survive the cleanup. Teammates' sessions merge through git.
+
+**Outcome**, for the latest reading of each metric:
+
+1. `inconclusive` if the bet isn't live, the window hasn't ended, a reading is missing, `n` is
+   below `min_sample` (default 100), or a guardrail tolerance has no baseline.
+2. `guardrail_breach` if the guardrail crossed its `limit`, or moved the wrong way by more than
+   its `tolerance` relative to baseline.
+3. `hit` if the primary metric met its threshold. Otherwise `miss`.
+
+For rates, the review also shows a 95% Wilson interval and warns when the threshold sits inside
+it, because a "hit" that close could be noise.
+
+**Recommendation:** hit → keep. Miss → iterate, or kill if the kill line was crossed.
+Guardrail breach → iterate, or kill if the kill line was also crossed. Inconclusive → extend
+once, then iterate ("at this traffic the metric may never be readable"). The person decides.
+
+**Memo check.** In Claude Code, the skill writes the memo and passes it with `--memo-file`.
+The CLI extracts every number in it and refuses the memo if any number doesn't match a fact
+(allowing for rounding and 0.18 ↔ 18%). Without the skill, a plain template memo is written.
+No API key is needed for any of this.
+
+**Track record**, over resolved bets (hit, miss, breach; inconclusive is counted separately):
+
+| Measure | Formula |
+|---|---|
+| Hit rate | hits ÷ resolved |
+| Brier score | mean of (p − o)², o = 1 for a hit. 0.25 is what always saying 50% scores. Also shown: what always predicting your own hit rate would score. |
+| Calibration | predictions bucketed 5–34%, 35–64%, 65–95%: mean prediction vs. actual hit rate |
+| Overconfidence | mean prediction − hit rate |
+| Cost per kept bet | total agent cost of all bets ÷ bets decided keep |
+| Spend on killed bets | agent cost of bets decided kill |
+| Review discipline | share of reviews done within 7 days of the review date; overdue bets |
+| Decision agreement | share of decisions matching the recommendation (shown, not scored) |
+
+Hit rate is easy to game with timid thresholds. Brier score isn't: it rewards saying how sure
+you really are. That's the number to watch.
+
+## What it reads, what it stores, where
+
+| | |
+|---|---|
+| **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. |
+| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, and `events.jsonl`, an append-only log of every action and who took it. |
+| **Stores on your machine** | `~/.hone/bets-cache/`: per-transcript call summaries, so repeated runs are fast. Delete it any time. |
+| **Network** | None. v0.1 makes no network calls at all. |
+| **Secrets** | Never in `.bets/`. `hone-bets doctor` warns if anything there looks like a key. |
+
+## What this is not
+
+- Not an analytics or experimentation platform. Use PostHog, GrowthBook, Statsig or Amplitude
+  for that. Hone Bets sits on top: it holds the *bet*, the *cost* and the *decision*, and reads
+  results from whatever you already use.
+- Not an autopilot. It never flips flags, deploys or removes code.
+- Not a stats engine. Most products don't have the traffic for a clean A/B test on every
+  feature. Hone Bets says "inconclusive" instead of pretending, and it still records your
+  prediction and decision, which is the part that sharpens judgment.
+
+## Limits, honestly
+
+- **Calibration is slow.** At one or two bets a month, ten resolved bets takes most of a year.
+  The cost ledger pays off from day one; the track record pays off later.
+- **Low traffic means many inconclusive bets.** Lower `min_sample` knowingly, use longer
+  windows, or make bigger bets that would show up.
+- **The transcript format isn't a public contract.** It was checked on 2026-12-03. If Claude
+  Code changes it, `hone-bets doctor` is the first place it will show.
+- **Effort is Claude Code only**, on linked branches. Your own time is self-reported at decision.
+
+## Roadmap
+
+- v0.2: direct PostHog adapter (HogQL through the query API, flag comparison and before/after,
+  rate-limit aware); `bets_*` tools in [Hone's MCP server](../mcp) for Claude Desktop.
+- Later: effort sources for other agents (the `EffortSource` interface is there), and a GitHub
+  Action that comments the bet and its running cost on a feature's pull request.
+
+Team dashboards and cross-repo benchmarks are out of scope. Single-repo memory is open; anything
+aggregate belongs elsewhere.
+
+## Relationship to Hone
+
+[Hone](../) measures whether a person can stand behind AI-assisted work. Hone Bets applies the
+same idea to what gets built: whether a builder's product calls hold up against reality.
+Calibration here is informative only and does not change an AI-Q score.
+
+## Development
+
+```bash
+npm install
+npm test        # builds, then runs unit + end-to-end tests (node:test, no network)
+node examples/demo/build-demo.mjs   # rebuilds the synthetic demo ledger
+```
+
+Design notes and the reasoning behind the choices: [docs/design.md](docs/design.md).
+
+Apache-2.0 © Derek Choy

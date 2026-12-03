@@ -1,0 +1,15 @@
+# What this product must never test, decided by people, not by data.
+# `hone-bets open` makes the builder confirm each never_test rule doesn't apply (--policy-ok <ids>),
+# and records who confirmed it. If one applies, the bet cannot open. Edit these to fit your product.
+version: 1
+min_sample: 100                 # below this n, a reading is inconclusive. Low-traffic products may lower it, knowingly.
+require_guardrail: true
+max_extends_without_force: 1    # a second extension needs --force and a reason
+never_test:
+  - id: consent
+    rule: "Never test features that use a person's voice, likeness or private data without their explicit consent."
+  - id: regulated-claims
+    rule: "Never test product, medical or financial claims that have not been approved by the responsible reviewer."
+sensitive_areas:                # mentioned in a bet's title, description or hypothesis → a reminder on the bet and its review
+  - payments
+  - minors

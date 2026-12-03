@@ -110,6 +110,23 @@ jobs:
               });
             '
 
+  bets:
+    name: Hone Bets — typecheck, unit + end-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+        working-directory: bets
+      - run: npm run typecheck
+        working-directory: bets
+      # Builds, then runs unit tests (formulas pinned to hand-worked examples, synthetic
+      # transcript fixtures) and the CLI end-to-end loop in a temp repo. No network.
+      - run: npm test
+        working-directory: bets
+
   schemas:
     name: Spec — JSON schemas are valid
     runs-on: ubuntu-latest

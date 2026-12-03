@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import YAML from "yaml";
+import { validateBet, validatePolicy, ValidationError } from "../src/model/validate.js";
+import { PKG, makeBet } from "./helpers.js";
+
+const require = createRequire(import.meta.url);
+const Ajv2020 = require("ajv/dist/2020").default;
+const ajv = new Ajv2020({ allErrors: true, strict: false });
+for (const f of readdirSync(join(PKG, "schema"))) ajv.addSchema(JSON.parse(readFileSync(join(PKG, "schema", f), "utf8")), f);
+const schemaOk = (name: string, data: unknown) => ajv.validate(name, data) as boolean;
+
+const plain = (b: unknown) => JSON.parse(JSON.stringify(b));
+
+test("a valid bet passes both the JSON Schema and the code validator", () => {
+  const b = plain(makeBet());
+  assert.equal(schemaOk("bet.schema.json", b), true, JSON.stringify(ajv.errors));
+  assert.doesNotThrow(() => validateBet(b));
+});
+
+const broken: [string, (b: any) => void, RegExp][] = [
+  ["prediction above 0.95", (b) => (b.prediction = 0.99), /prediction/],
+  ["prediction below 0.05", (b) => (b.prediction = 0), /prediction/],
+  ["no guardrail", (b) => delete b.guardrail, /guardrail/],
+  ["guardrail with neither limit nor tolerance", (b) => delete b.guardrail.limit, /limit|tolerance/],
+  ["no kill threshold", (b) => delete b.primary_metric.kill_threshold, /kill_threshold/],
+  ["no review date", (b) => delete b.review_date, /review_date/],
+  ["bad review date", (b) => (b.review_date = "next week"), /review_date/],
+  ["bad id", (b) => (b.id = "Has Spaces"), /id/],
+  ["unknown status", (b) => (b.status = "shipped"), /status/],
+  ["unknown method", (b) => (b.evidence = [{ metric: "conv", value: 1, n: 1, method: "vibes", window: { from: "2026-01-01", to: "2026-01-02" }, caveats: [], source: "x", fetched_at: "x" }]), /method/],
+];
+
+for (const [name, mutate, field] of broken) {
+  test(`both validators reject: ${name}`, () => {
+    const b = plain(makeBet());
+    mutate(b);
+    assert.equal(schemaOk("bet.schema.json", b), false, "JSON Schema accepted it");
+    assert.throws(() => validateBet(b), (e: unknown) => e instanceof ValidationError && field.test(e.message));
+  });
+}
+
+test("the shipped templates are valid", () => {
+  const policy = YAML.parse(readFileSync(join(PKG, "templates", "policy.yaml"), "utf8"));
+  assert.equal(schemaOk("policy.schema.json", policy), true);
+  assert.equal(validatePolicy(policy).never_test.length, 2);
+  assert.equal(schemaOk("config.schema.json", YAML.parse(readFileSync(join(PKG, "templates", "config.yaml"), "utf8"))), true);
+  assert.equal(schemaOk("pricing.schema.json", YAML.parse(readFileSync(join(PKG, "templates", "pricing.example.yaml"), "utf8"))), true, JSON.stringify(ajv.errors));
+});
+
+test("the demo bets are valid", () => {
+  const dir = join(PKG, "examples", "demo", ".bets", "bets");
+  for (const f of readdirSync(dir)) {
+    const b = YAML.parse(readFileSync(join(dir, f), "utf8"));
+    assert.equal(schemaOk("bet.schema.json", b), true, `${f}: ${JSON.stringify(ajv.errors)}`);
+    assert.doesNotThrow(() => validateBet(b, f));
+  }
+});

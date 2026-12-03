@@ -1,0 +1,129 @@
+id: reminders
+title: Birthday reminders
+owner: sam
+created_at: 2026-09-02T12:00:00.000Z
+status: decided
+hypothesis: A reminder 3 days before a teammate's birthday will raise cards sent.
+primary_metric:
+  name: cards_per_sender_30d
+  kind: mean
+  direction: increase
+  threshold: 3.2
+  kill_threshold: 2
+guardrail:
+  name: unsubscribe_rate
+  kind: rate
+  direction: decrease
+  limit: 0.02
+window_days: 21
+review_date: 2026-10-01
+kill_rule: Remove if cards_per_sender_30d is below 2 after 21 days with n >= 100.
+prediction: 0.75
+links:
+  branches:
+    - feat/reminders
+  sessions: []
+  flag: reminders
+  experiment: null
+  follows: null
+effort_from: 2026-09-02T12:00:00.000Z
+live_at: 2026-09-06
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-09-02T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-09-02T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: cards_per_sender_30d
+    value: 3.5
+    baseline: 2.9
+    n: 1100
+    method: flag_comparison
+    window:
+      from: 2026-09-06
+      to: 2026-10-01
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-10-01T12:00:00.000Z
+  - metric: unsubscribe_rate
+    value: 0.034
+    baseline: null
+    n: 1100
+    method: flag_comparison
+    window:
+      from: 2026-09-06
+      to: 2026-10-01
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-10-01T12:00:00.000Z
+effort:
+  updated_at: 2026-09-02T18:00:00.000Z
+  sessions:
+    demo-reminders-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 36900
+      cache_write_tokens: 120000
+      cache_read_tokens: 738000
+      cost_usd: 4.1
+      active_minutes: 31.67
+      first: 2026-09-02T10:00:00.000Z
+      last: 2026-09-02T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-reminders-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 36900
+      cache_write_tokens: 120000
+      cache_read_tokens: 738000
+      cost_usd: 4.1
+      active_minutes: 31.67
+      first: 2026-09-02T10:00:00.000Z
+      last: 2026-09-02T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-reminders-3:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 36900
+      cache_write_tokens: 120000
+      cache_read_tokens: 738000
+      cost_usd: 4.1
+      active_minutes: 31.67
+      first: 2026-09-02T10:00:00.000Z
+      last: 2026-09-02T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-10-01T12:00:00.000Z
+    due: 2026-10-01
+    outcome: guardrail_breach
+    reasons:
+      - "Guardrail unsubscribe_rate is 0.034, past its limit of 0.02 (good direction: decrease)."
+    recommendation: iterate
+    recommendation_reasons:
+      - A guardrail was breached, so the feature is doing harm it was not allowed to do.
+      - The primary metric did not cross the kill line, so fixing the harm may be worth trying first.
+    file: .bets/reviews/reminders-2026-10-01.md
+decision:
+  value: iterate
+  why: Works, but too many people unsubscribed. Make reminders opt-in.
+  by: sam
+  at: 2026-10-01T12:00:00.000Z
+  human_hours: null
+  recommendation: iterate
+decided_at: 2026-10-01T12:00:00.000Z

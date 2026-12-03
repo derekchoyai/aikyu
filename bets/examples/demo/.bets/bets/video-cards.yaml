@@ -1,0 +1,100 @@
+id: video-cards
+title: Record a video card
+owner: sam
+created_at: 2026-10-20T12:00:00.000Z
+status: open
+hypothesis: A short video will make cards feel more personal and raise replies.
+primary_metric:
+  name: reply_rate_7d
+  kind: rate
+  direction: increase
+  threshold: 0.2
+  kill_threshold: 0.12
+guardrail:
+  name: upload_fail_rate
+  kind: rate
+  direction: decrease
+  limit: 0.05
+window_days: 21
+review_date: 2026-12-20
+kill_rule: Remove if reply_rate_7d is below 0.12 after 21 days with n >= 100.
+prediction: 0.65
+links:
+  branches:
+    - feat/video-cards
+  sessions: []
+  flag: null
+  experiment: null
+  follows: null
+effort_from: 2026-10-20T12:00:00.000Z
+live_at: null
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-10-20T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-10-20T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence: []
+effort:
+  updated_at: 2026-10-20T18:00:00.000Z
+  sessions:
+    demo-video-cards-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 50625
+      cache_write_tokens: 120000
+      cache_read_tokens: 1012500
+      cost_usd: 5.63
+      active_minutes: 45
+      first: 2026-10-20T10:00:00.000Z
+      last: 2026-10-20T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-video-cards-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 50625
+      cache_write_tokens: 120000
+      cache_read_tokens: 1012500
+      cost_usd: 5.63
+      active_minutes: 45
+      first: 2026-10-20T10:00:00.000Z
+      last: 2026-10-20T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-video-cards-3:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 50625
+      cache_write_tokens: 120000
+      cache_read_tokens: 1012500
+      cost_usd: 5.63
+      active_minutes: 45
+      first: 2026-10-20T10:00:00.000Z
+      last: 2026-10-20T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-video-cards-4:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 50625
+      cache_write_tokens: 120000
+      cache_read_tokens: 1012500
+      cost_usd: 5.63
+      active_minutes: 45
+      first: 2026-10-20T10:00:00.000Z
+      last: 2026-10-20T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews: []
+decision: null
+decided_at: null

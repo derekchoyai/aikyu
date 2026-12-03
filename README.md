@@ -68,6 +68,14 @@ Sol:  Here's my read.
 
 No grades for the work. No "AI detector." A measure of *your grip on it* — and coaching to close the gap.
 
+## Also in this repo: Hone Bets
+
+Building is cheap now; deciding what stays is the job. [**Hone Bets**](bets/) treats every
+feature as a bet: say what you expect before you build, see what the coding agent spent on it,
+check the result on a set date, and keep a track record of your product calls. Start with
+`hone-bets spend` to see what your agent spent, by branch, from the transcripts already on your
+machine.
+
 ## Quickstart
 
 ### In your coding agent (the best way) — review work where it lives

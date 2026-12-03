@@ -1,0 +1,168 @@
+id: ai-message-draft
+title: Draft the card message with AI
+owner: sam
+created_at: 2026-08-05T12:00:00.000Z
+status: decided
+hypothesis: Senders stuck on a blank card will finish more cards if we draft a message for them.
+primary_metric:
+  name: card_completion_rate
+  kind: rate
+  direction: increase
+  threshold: 0.6
+  kill_threshold: 0.45
+guardrail:
+  name: avg_message_chars
+  kind: mean
+  direction: increase
+  limit: 60
+window_days: 21
+review_date: 2026-09-05
+kill_rule: Remove if card_completion_rate is below 0.45 after 21 days with n >= 100.
+prediction: 0.8
+links:
+  branches:
+    - feat/ai-message-draft
+  sessions: []
+  flag: ai-message-draft
+  experiment: null
+  follows: null
+effort_from: 2026-08-05T12:00:00.000Z
+live_at: 2026-08-12
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-05T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-08-05T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: card_completion_rate
+    value: 0.63
+    baseline: 0.52
+    n: 1410
+    method: flag_comparison
+    window:
+      from: 2026-08-12
+      to: 2026-09-05
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-05T12:00:00.000Z
+  - metric: avg_message_chars
+    value: 41
+    baseline: null
+    n: 1410
+    method: flag_comparison
+    window:
+      from: 2026-08-12
+      to: 2026-09-05
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-09-05T12:00:00.000Z
+effort:
+  updated_at: 2026-08-05T18:00:00.000Z
+  sessions:
+    demo-ai-message-draft-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 47550
+      cache_write_tokens: 120000
+      cache_read_tokens: 951000
+      cost_usd: 5.28
+      active_minutes: 43.33
+      first: 2026-08-05T10:00:00.000Z
+      last: 2026-08-05T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-ai-message-draft-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 47550
+      cache_write_tokens: 120000
+      cache_read_tokens: 951000
+      cost_usd: 5.28
+      active_minutes: 43.33
+      first: 2026-08-05T10:00:00.000Z
+      last: 2026-08-05T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-ai-message-draft-3:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 47550
+      cache_write_tokens: 120000
+      cache_read_tokens: 951000
+      cost_usd: 5.28
+      active_minutes: 43.33
+      first: 2026-08-05T10:00:00.000Z
+      last: 2026-08-05T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-ai-message-draft-4:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 47550
+      cache_write_tokens: 120000
+      cache_read_tokens: 951000
+      cost_usd: 5.28
+      active_minutes: 43.33
+      first: 2026-08-05T10:00:00.000Z
+      last: 2026-08-05T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-ai-message-draft-5:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 47550
+      cache_write_tokens: 120000
+      cache_read_tokens: 951000
+      cost_usd: 5.28
+      active_minutes: 43.33
+      first: 2026-08-05T10:00:00.000Z
+      last: 2026-08-05T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-ai-message-draft-6:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 47550
+      cache_write_tokens: 120000
+      cache_read_tokens: 951000
+      cost_usd: 5.28
+      active_minutes: 43.33
+      first: 2026-08-05T10:00:00.000Z
+      last: 2026-08-05T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-09-05T12:00:00.000Z
+    due: 2026-09-05
+    outcome: guardrail_breach
+    reasons:
+      - "Guardrail avg_message_chars is 41, past its limit of 60 (good direction: increase)."
+    recommendation: iterate
+    recommendation_reasons:
+      - A guardrail was breached, so the feature is doing harm it was not allowed to do.
+      - The primary metric did not cross the kill line, so fixing the harm may be worth trying first.
+    file: .bets/reviews/ai-message-draft-2026-09-05.md
+decision:
+  value: iterate
+  why: More cards finished, but they got generic. Fix the drafts before keeping.
+  by: sam
+  at: 2026-09-05T12:00:00.000Z
+  human_hours: null
+  recommendation: iterate
+decided_at: 2026-09-05T12:00:00.000Z

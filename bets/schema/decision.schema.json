@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/derekchoyai/hone/bets/schema/decision.schema.json",
+  "title": "Decision",
+  "description": "Recorded by a person, never by the tool.",
+  "type": "object",
+  "required": [
+    "value",
+    "why",
+    "by",
+    "at"
+  ],
+  "properties": {
+    "value": {
+      "enum": [
+        "keep",
+        "iterate",
+        "kill",
+        "extend"
+      ]
+    },
+    "why": {
+      "type": "string",
+      "minLength": 1
+    },
+    "by": {
+      "type": "string",
+      "minLength": 1
+    },
+    "at": {
+      "type": "string"
+    },
+    "human_hours": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "recommendation": {
+      "enum": [
+        "keep",
+        "iterate",
+        "kill",
+        "extend",
+        null
+      ]
+    }
+  }
+}

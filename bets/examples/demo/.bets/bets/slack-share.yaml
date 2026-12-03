@@ -1,0 +1,134 @@
+id: slack-share
+title: Share a card to Slack
+owner: sam
+created_at: 2026-09-15T12:00:00.000Z
+status: live
+hypothesis: Cards shared to Slack will bring in new senders.
+primary_metric:
+  name: new_senders_from_share_30d
+  kind: count
+  direction: increase
+  threshold: 40
+  kill_threshold: 10
+guardrail:
+  name: spam_reports
+  kind: mean
+  direction: decrease
+  limit: 3
+window_days: 21
+review_date: 2026-11-15
+kill_rule: Remove if new_senders_from_share_30d is below 10 after 21 days with n >= 100.
+prediction: 0.55
+links:
+  branches:
+    - feat/slack-share
+  sessions: []
+  flag: slack-share
+  experiment: null
+  follows: null
+effort_from: 2026-09-15T12:00:00.000Z
+live_at: 2026-09-20
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-09-15T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-09-15T12:00:00.000Z
+sensitive_areas: []
+extends: 1
+evidence:
+  - metric: new_senders_from_share_30d
+    value: 46
+    baseline: 0
+    n: 46
+    method: flag_comparison
+    window:
+      from: 2026-09-20
+      to: 2026-10-15
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-10-15T12:00:00.000Z
+  - metric: spam_reports
+    value: 1
+    baseline: null
+    n: 46
+    method: flag_comparison
+    window:
+      from: 2026-09-20
+      to: 2026-10-15
+    caveats:
+      - "Flag comparison: flag assignment may not be random, so the groups may differ for other
+        reasons."
+    source: demo (synthetic)
+    fetched_at: 2026-10-15T12:00:00.000Z
+  - metric: note
+    value: null
+    n: null
+    method: manual
+    window:
+      from: 2026-11-20
+      to: 2026-11-20
+    caveats: []
+    source: note
+    fetched_at: 2026-11-20T12:00:00.000Z
+    note: Two customers asked for Teams sharing instead of Slack.
+effort:
+  updated_at: 2026-09-15T18:00:00.000Z
+  sessions:
+    demo-slack-share-1:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 42300
+      cache_write_tokens: 120000
+      cache_read_tokens: 846000
+      cost_usd: 4.7
+      active_minutes: 40
+      first: 2026-09-15T10:00:00.000Z
+      last: 2026-09-15T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-slack-share-2:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 42300
+      cache_write_tokens: 120000
+      cache_read_tokens: 846000
+      cost_usd: 4.7
+      active_minutes: 40
+      first: 2026-09-15T10:00:00.000Z
+      last: 2026-09-15T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+    demo-slack-share-3:
+      calls: 40
+      input_tokens: 9000
+      output_tokens: 42300
+      cache_write_tokens: 120000
+      cache_read_tokens: 846000
+      cost_usd: 4.7
+      active_minutes: 40
+      first: 2026-09-15T10:00:00.000Z
+      last: 2026-09-15T12:00:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-10-15T12:00:00.000Z
+    due: 2026-10-15
+    outcome: inconclusive
+    reasons:
+      - Primary metric sample n=46 is below the minimum of 100.
+      - Guardrail sample n=46 is below the minimum of 100.
+    recommendation: extend
+    recommendation_reasons:
+      - The reading can't decide the bet yet. Give it more time once, with a new review date.
+    file: .bets/reviews/slack-share-2026-10-15.md
+decision: null
+decided_at: null

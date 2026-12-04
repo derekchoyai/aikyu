@@ -29,12 +29,12 @@
       <line x1="20" y1="-20" x2="25.5" y2="-25.5"/>
     </g>
   </g>
-  <text x="156" y="122" font-family="Baskerville, Georgia, serif" font-size="52" font-weight="600" fill="#2A241D">Hone</text>
+  <text x="156" y="122" font-family="Baskerville, Georgia, serif" font-size="52" font-weight="600" fill="#2A241D">AIKyu</text>
   <text x="1184" y="116" text-anchor="end" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="22" letter-spacing="3" fill="#2A241D" fill-opacity="0.55">KEEP YOUR EDGE</text>
 
   <!-- the line -->
   <text x="96" y="312" font-family="Baskerville, Georgia, serif" font-size="64" fill="#2A241D">Every AI eval scores the model.</text>
-  <text x="96" y="420" font-family="Baskerville, Georgia, serif" font-size="88" font-weight="600" fill="url(#ember)">Hone scores you.</text>
+  <text x="96" y="420" font-family="Baskerville, Georgia, serif" font-size="88" font-weight="600" fill="url(#ember)">AIKyu scores you.</text>
   <!-- hand-drawn underline under "you" -->
   <path d="M 580 448 C 640 460, 740 438, 790 450" fill="none" stroke="url(#ember)" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
 
@@ -68,5 +68,5 @@
 
   <!-- footer -->
   <text x="96" y="576" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="21" fill="#2A241D" fill-opacity="0.6">Measure your AI-Q — does the human understand the work AI made?</text>
-  <text x="1184" y="576" text-anchor="end" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="21" fill="#C75A3B">github.com/derekchoyai/hone</text>
+  <text x="1184" y="576" text-anchor="end" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="21" fill="#C75A3B">github.com/derekchoyai/aikyu</text>
 </svg>

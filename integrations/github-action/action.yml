@@ -1,4 +1,4 @@
-name: "Hone judgment-check"
+name: "AIKyu judgment-check"
 description: "Gate AI-assisted changes on whether the author understands them (the open AI-Q standard)."
 author: "Derek Choy"
 branding:
@@ -39,10 +39,10 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Hone judgment-check (scaffold)
+    - name: AIKyu judgment-check (scaffold)
       shell: bash
       run: |
-        echo "Hone judgment-check is a v0.1 design scaffold."
+        echo "AIKyu judgment-check is a v0.1 design scaffold."
         echo "Inputs: domain=${{ inputs.domain }} paths='${{ inputs.paths }}' model=${{ inputs.model }} min-score=${{ inputs.min-score }} mode=${{ inputs.mode }}"
         echo "Working reference implementation: integrations/cli (judgment-review.mjs)."
         echo "See integrations/github-action/README.md for the intended PR-bot flow."

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/derekchoyai/hone/bets/schema/decision.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/bets/schema/decision.schema.json",
   "title": "Decision",
   "description": "Recorded by a person, never by the tool.",
   "type": "object",

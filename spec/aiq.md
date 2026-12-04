@@ -1,6 +1,6 @@
 # AI-Q Specification — AI-Q and the Three Ds
 
-*Version 0.2. The normative definition of AI-Q, the score Hone computes.*
+*Version 0.2. The normative definition of AI-Q, the score AIKyu computes.*
 
 **AI-Q** is a 0–100 measure of a human's judgment over AI-assisted work. It answers one
 question: *how good is this person at working **with** AI — at briefing it, catching its
@@ -14,7 +14,7 @@ Every AI eval scores the model. AI-Q scores the human — across the **three Ds*
 | **D2** | **Delegation** | your **input** to the AI | Did you brief it with the context it needed, pick the right task to hand it, and steer it when it drifted? | The brief and iteration history — **assessable when the interview probes them** |
 | **D3** | **Design** | your **system** of work | Have you re-architected how you work so AI does what it's good at and you do what only you can? | Patterns **across many reviews** — never from one artifact |
 
-The asymmetry is structural, not accidental: Hone natively sees the output, can recover
+The asymmetry is structural, not accidental: AIKyu natively sees the output, can recover
 the input by asking, and cannot see the system from one sample. The scoring rules below
 encode exactly that — **a dimension that wasn't observed is reported as not assessed,
 never guessed and never zero.**

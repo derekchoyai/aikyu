@@ -16,7 +16,7 @@ const home = mkdtempSync(join(tmpdir(), "kudos-home-"));
 execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
 
 function cli(today, ...args) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8", env: { ...process.env, HONE_BETS_TODAY: today, HONE_HOME: home, HONE_BETS_TRANSCRIPTS: join(repo, "none") } });
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(repo, "none") } });
   if (r.status !== 0) throw new Error(`${args.join(" ")}\n${r.stdout}${r.stderr}`);
   return r.stdout;
 }

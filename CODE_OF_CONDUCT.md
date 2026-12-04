@@ -15,7 +15,7 @@ baseline.
 
 Examples of behavior that contributes to a positive environment:
 
-- Being kind, specific, and honest — the same bar Hone's coaching holds itself to
+- Being kind, specific, and honest — the same bar AIKyu's coaching holds itself to
 - Giving and gracefully accepting constructive feedback
 - Focusing on what is best for the community and the framework
 - Showing empathy toward other community members

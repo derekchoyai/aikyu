@@ -5,7 +5,7 @@
  * rather than a vibe: a GPT-class judge and a Claude-class judge should land in the same
  * band as the human reference for the same transcript.
  *
- * It feeds each gold transcript's work + interview answers to hone-sdk's reviewJudgment()
+ * It feeds each gold transcript's work + interview answers to aikyu-sdk's reviewJudgment()
  * using a model you wire up, then reports per-dimension mean absolute error and band-match
  * rate vs. the human reference.
  *
@@ -36,7 +36,7 @@ async function callModel({ system, user }) {
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: process.env.HONE_JUDGE_MODEL || "claude-sonnet-4-6",
+        model: process.env.AIKYU_JUDGE_MODEL || "claude-sonnet-4-6",
         max_tokens: 2000,
         system,
         messages: [{ role: "user", content: user }],
@@ -50,7 +50,7 @@ async function callModel({ system, user }) {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: JSON.stringify({
-        model: process.env.HONE_JUDGE_MODEL || "gpt-4o",
+        model: process.env.AIKYU_JUDGE_MODEL || "gpt-4o",
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },

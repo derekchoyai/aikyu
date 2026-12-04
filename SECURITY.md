@@ -2,7 +2,7 @@
 
 ## The short version
 
-Hone's architecture is privacy-first by design: the open SDK, MCP server, and prompts run
+AIKyu's architecture is privacy-first by design: the open SDK, MCP server, and prompts run
 **locally, store nothing, and make no network calls of their own**. Your work and your API
 keys never transit through anything in this repository — the SDK is bring-your-own-model
 (you pass a `ModelFn`; we never see credentials), and the MCP server has no filesystem,

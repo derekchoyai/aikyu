@@ -10,11 +10,11 @@ while (!existsSync(join(dir, ".bets"))) {
   if (up === dir) process.exit(0);
   dir = up;
 }
-const r = spawnSync("hone-bets", ["list", "--json"], { cwd: dir, encoding: "utf8", timeout: 8000, shell: process.platform === "win32" });
+const r = spawnSync("aikyu-bets", ["list", "--json"], { cwd: dir, encoding: "utf8", timeout: 8000, shell: process.platform === "win32" });
 if (r.status !== 0) process.exit(0);
 let bets;
 try { bets = JSON.parse(r.stdout); } catch { process.exit(0); }
 const due = bets.filter((b) => b.due || b.overdue);
 if (!due.length) process.exit(0);
 const list = due.map((b) => `${b.id} (review date ${b.review_date}${b.overdue ? ", overdue" : ""})`).join(", ");
-console.log(`hone-bets: review due for ${list}. Mention this to the user once, briefly, and offer to run the review. Do not mention it again this session.`);
+console.log(`aikyu-bets: review due for ${list}. Mention this to the user once, briefly, and offer to run the review. Do not mention it again this session.`);

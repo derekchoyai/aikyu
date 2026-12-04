@@ -1,17 +1,17 @@
 {
   "manifest_version": "0.2",
-  "name": "hone",
-  "display_name": "Hone — measure your AI-Q",
-  "version": "0.3.0",
-  "description": "Score your judgment over AI-assisted work. Every AI eval scores the model; Hone scores you.",
-  "long_description": "Hone runs the open AI-Q protocol inside your agent: it interviews you about a piece of AI-assisted work, commits your confidence before the reveal, and scores your judgment across the three Ds — Discernment, Delegation, Design — deterministically. Judgment metadata (scores, never your work) stays in a local file on your machine; nothing leaves the session. The host model you already use does the reading and the interview; this server supplies the methodology and the deterministic scoring.",
+  "name": "aikyu",
+  "display_name": "AIKyu — measure your AI-Q",
+  "version": "0.4.0",
+  "description": "Score your judgment over AI-assisted work. Every AI eval scores the model; AIKyu scores you.",
+  "long_description": "AIKyu runs the open AI-Q protocol inside your agent: it interviews you about a piece of AI-assisted work, commits your confidence before the reveal, and scores your judgment across the three Ds — Discernment, Delegation, Design — deterministically. Judgment metadata (scores, never your work) stays in a local file on your machine; nothing leaves the session. The host model you already use does the reading and the interview; this server supplies the methodology and the deterministic scoring.",
   "author": {
     "name": "Derek Choy",
     "url": "https://github.com/derekchoyai"
   },
-  "homepage": "https://github.com/derekchoyai/hone",
-  "documentation": "https://github.com/derekchoyai/hone/blob/main/mcp/README.md",
-  "support": "https://github.com/derekchoyai/hone/issues",
+  "homepage": "https://github.com/derekchoyai/aikyu",
+  "documentation": "https://github.com/derekchoyai/aikyu/blob/main/mcp/README.md",
+  "support": "https://github.com/derekchoyai/aikyu/issues",
   "license": "Apache-2.0",
   "keywords": ["ai-q", "judgment", "ai-evaluation", "human-in-the-loop", "claude", "mcp"],
   "server": {
@@ -21,7 +21,7 @@
       "command": "node",
       "args": ["${__dirname}/dist/index.js"],
       "env": {
-        "HONE_HOME": "${user_config.profile_dir}"
+        "AIKYU_HOME": "${user_config.profile_dir}"
       }
     }
   },
@@ -35,9 +35,9 @@
     "profile_dir": {
       "type": "directory",
       "title": "Profile location",
-      "description": "Where your local AI-Q profile (scores only, never your work) is stored. Defaults to ~/.hone.",
+      "description": "Where your local AI-Q profile (scores only, never your work) is stored. Defaults to ~/.aikyu.",
       "required": false,
-      "default": "${HOME}/.hone"
+      "default": "${HOME}/.aikyu"
     }
   },
   "compatibility": {

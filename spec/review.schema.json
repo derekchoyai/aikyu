@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/derekchoyai/hone/spec/review.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/spec/review.schema.json",
   "title": "AI-Q Review",
   "description": "The intermediate artifacts of a judgment review: the work-understanding map and the interview.",
   "type": "object",

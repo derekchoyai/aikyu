@@ -1,7 +1,7 @@
 # Example — Coding Review
 
 **Illustrates:** clean, correct-looking AI-generated code shipped by someone who can't
-explain its riskiest line. Model-quality evals would pass this. Hone does not.
+explain its riskiest line. Model-quality evals would pass this. AIKyu does not.
 
 ---
 

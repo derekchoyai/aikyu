@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copyright 2026 Derek Choy. Licensed under the Apache License, Version 2.0.
 //
-// hone-bets: treat every feature as a bet. Exit codes: 0 ok, 1 user error, 2 I/O or adapter failure.
+// aikyu-bets: treat every feature as a bet. Exit codes: 0 ok, 1 user error, 2 I/O or adapter failure.
 
 import { parseArgs } from "node:util";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import YAML from "yaml";
 
 import type { Bet, Direction, Evidence, MetricKind, Method } from "./model/types.js";
 import { DECISIONS, METHODS, STATUSES, ValidationError, validateBet } from "./model/validate.js";
-import { Store, UserError, currentBranch, findRepoRoot, honeHome, loadPricing, transcriptsDir } from "./store/store.js";
+import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, type ApiCall } from "./effort/claude-code.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
 import { addDays, evaluate, recommend } from "./review/evaluate.js";
@@ -27,9 +27,9 @@ const VERSION: string = JSON.parse(readFileSync(join(PACKAGE_DIR, "package.json"
 
 class IOError extends Error {}
 
-/** Today's date. HONE_BETS_TODAY pins it for tests and demos. */
-const todayStr = () => process.env.HONE_BETS_TODAY ?? new Date().toISOString().slice(0, 10);
-const nowIso = () => (process.env.HONE_BETS_TODAY ? `${process.env.HONE_BETS_TODAY}T12:00:00.000Z` : new Date().toISOString());
+/** Today's date. AIKYU_BETS_TODAY pins it for tests and demos. */
+const todayStr = () => process.env.AIKYU_BETS_TODAY ?? new Date().toISOString().slice(0, 10);
+const nowIso = () => (process.env.AIKYU_BETS_TODAY ? `${process.env.AIKYU_BETS_TODAY}T12:00:00.000Z` : new Date().toISOString());
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function actor(store: Store | null, by?: string): string {
@@ -71,7 +71,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 
 async function loadCalls(store: Store | null): Promise<{ calls: ApiCall[]; dir: string; files: number }> {
   const dir = transcriptsDir(store?.config());
-  const src = new ClaudeCodeSource(dir, process.env.HONE_BETS_NO_CACHE ? null : join(honeHome(), "bets-cache"));
+  const src = new ClaudeCodeSource(dir, process.env.AIKYU_BETS_NO_CACHE ? null : join(aikyuHome(), "bets-cache"));
   const calls = await src.calls();
   return { calls, dir, files: src.files };
 }
@@ -170,7 +170,7 @@ async function cmdOpen(args: Args): Promise<void> {
     if (b && !NEVER_AUTO_BRANCHES.has(b)) branches = [b];
   }
   const blocked = branches.filter((b) => NEVER_AUTO_BRANCHES.has(b));
-  if (blocked.length) throw new UserError(`Can't link ${blocked.join(", ")}: effort on main branches is never auto-attributed. Use a feature branch, or link sessions with \`hone-bets link ${id} --session <id>\`.`);
+  if (blocked.length) throw new UserError(`Can't link ${blocked.join(", ")}: effort on main branches is never auto-attributed. Use a feature branch, or link sessions with \`aikyu-bets link ${id} --session <id>\`.`);
 
   const killDir = direction === "increase" ? "below" : "above";
   const bet: Bet = {
@@ -219,7 +219,7 @@ function cmdList(args: Args): void {
   const today = todayStr();
   const bets = store.bets().filter((b) => (!status || b.status === status) && (!values.overdue || overdue(b, today)));
   if (values.json) { console.log(JSON.stringify(bets.map((b) => ({ id: b.id, title: b.title, status: b.status, owner: b.owner, review_date: b.review_date, prediction: b.prediction, outcome: b.reviews.at(-1)?.outcome ?? null, decision: b.decision?.value ?? null, due: due(b, today), overdue: overdue(b, today) })), null, 2)); return; }
-  if (!bets.length) { console.log("No bets yet. Open one before you build: hone-bets open --help"); return; }
+  if (!bets.length) { console.log("No bets yet. Open one before you build: aikyu-bets open --help"); return; }
   console.log(table(["id", "status", "review", "p", "outcome", "decision", "cost", "owner"], bets.map((b) => [
     b.id, b.status + (overdue(b, today) ? " (overdue)" : due(b, today) ? " (due)" : ""), b.review_date, pct(b.prediction),
     b.reviews.at(-1)?.outcome ?? "-", b.decision?.value ?? "-", usd(totals(b.effort.sessions).cost_usd), b.owner,
@@ -229,7 +229,7 @@ function cmdList(args: Args): void {
 async function cmdShow(args: Args): Promise<void> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, "no-refresh": { type: "boolean" } } });
   const store = Store.open();
-  const bet = store.bet(need(positionals[0], "Usage: hone-bets show <id>"));
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets show <id>"));
   const t = values["no-refresh"] ? totals(bet.effort.sessions) : await refreshEffort(store, bet);
   if (values.json) { console.log(JSON.stringify({ ...bet, effort_totals: t }, null, 2)); return; }
   const pm = bet.primary_metric, g = bet.guardrail;
@@ -261,16 +261,16 @@ async function cmdStatus(args: Args): Promise<void> {
     console.log(JSON.stringify({ branch, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today) })) }, null, 2));
     return;
   }
-  if (!rows.length) console.log(`No open bet on branch ${branch ?? "(unknown)"}. Open one with \`hone-bets open\`, or link this branch with \`hone-bets link <id> --branch ${branch}\`.`);
+  if (!rows.length) console.log(`No open bet on branch ${branch ?? "(unknown)"}. Open one with \`aikyu-bets open\`, or link this branch with \`aikyu-bets link <id> --branch ${branch}\`.`);
   for (const r of rows) console.log(`${r.bet.id} (${r.bet.status}, review ${r.bet.review_date}): ${effortLine(r.totals)}`);
   if (rows.length) console.log(`\n${EFFORT_CAVEAT}`);
-  for (const b of dueBets) console.log(`Review ${overdue(b, today) ? "overdue" : "due"}: ${b.id} (review date ${b.review_date}). Run \`hone-bets review ${b.id}\`.`);
+  for (const b of dueBets) console.log(`Review ${overdue(b, today) ? "overdue" : "due"}: ${b.id} (review date ${b.review_date}). Run \`aikyu-bets review ${b.id}\`.`);
 }
 
 function cmdLink(args: Args): void {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string", multiple: true }, session: { type: "string", multiple: true } } });
   const store = Store.open();
-  const bet = store.bet(need(positionals[0], "Usage: hone-bets link <id> --branch <name> | --session <id>"));
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets link <id> --branch <name> | --session <id>"));
   const branches = values.branch ?? [];
   const sessions = values.session ?? [];
   if (!branches.length && !sessions.length) throw new UserError("Give --branch <name> or --session <sessionId>.");
@@ -286,7 +286,7 @@ function cmdLink(args: Args): void {
 async function cmdLive(args: Args): Promise<void> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { flag: { type: "string" }, experiment: { type: "string" }, date: { type: "string" } } });
   const store = Store.open();
-  const bet = store.bet(need(positionals[0], "Usage: hone-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]"));
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]"));
   if (bet.decision) throw new UserError(`${bet.id} is already decided (${bet.decision.value}).`);
   bet.live_at = date(values.date, "date") ?? todayStr();
   if (values.flag) bet.links.flag = values.flag;
@@ -297,7 +297,7 @@ async function cmdLive(args: Args): Promise<void> {
   store.event("live", bet.id, actor(store), { live_at: bet.live_at, flag: bet.links.flag, experiment: bet.links.experiment });
   const windowEnd = addDays(bet.live_at, bet.window_days);
   console.log(`${bet.id} is live from ${bet.live_at}. The ${bet.window_days}-day window ends ${windowEnd}; review on ${bet.review_date}.`);
-  if (windowEnd > bet.review_date) console.log(`Note: the review date is before the window ends. Reviewing on ${bet.review_date} will read as inconclusive; consider \`hone-bets decide ${bet.id} extend --review ${windowEnd} --why "launched later than planned"\` after the review.`);
+  if (windowEnd > bet.review_date) console.log(`Note: the review date is before the window ends. Reviewing on ${bet.review_date} will read as inconclusive; consider \`aikyu-bets decide ${bet.id} extend --review ${windowEnd} --why "launched later than planned"\` after the review.`);
 }
 
 function cmdRecord(args: Args): void {
@@ -306,7 +306,7 @@ function cmdRecord(args: Args): void {
     options: { metric: { type: "string" }, value: { type: "string" }, baseline: { type: "string" }, n: { type: "string" }, method: { type: "string" }, source: { type: "string" }, from: { type: "string" }, to: { type: "string" }, caveat: { type: "string", multiple: true } },
   });
   const store = Store.open();
-  const bet = store.bet(need(positionals[0], "Usage: hone-bets record <id> --metric m --value v --n n --method m"));
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets record <id> --metric m --value v --n n --method m"));
   const metric = need(values.metric, `--metric is required (${bet.primary_metric.name} or ${bet.guardrail.name}).`);
   if (metric !== bet.primary_metric.name && metric !== bet.guardrail.name) throw new UserError(`${bet.id} has no metric "${metric}". Its metrics are ${bet.primary_metric.name} (primary) and ${bet.guardrail.name} (guardrail).`);
   const method = need(oneOf(values.method, METHODS, "method"), `--method is required: ${METHODS.join(", ")}.`) as Method;
@@ -330,7 +330,7 @@ function cmdRecord(args: Args): void {
 function cmdNote(args: Args): void {
   const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
   const store = Store.open();
-  const bet = store.bet(need(positionals[0], `Usage: hone-bets note <id> "text"`));
+  const bet = store.bet(need(positionals[0], `Usage: aikyu-bets note <id> "text"`));
   const text = need(positionals.slice(1).join(" ").trim(), "Add the note text in quotes.");
   bet.evidence.push({ metric: "note", value: null, n: null, method: "manual", window: { from: todayStr(), to: todayStr() }, caveats: [], source: "note", fetched_at: nowIso(), note: text });
   store.saveBet(bet);
@@ -342,7 +342,7 @@ async function cmdReview(args: Args): Promise<void> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { "memo-file": { type: "string" }, "no-memo": { type: "boolean" }, json: { type: "boolean" } } });
   const store = Store.open();
   const policy = store.policy();
-  const bet = store.bet(need(positionals[0], "Usage: hone-bets review <id>"));
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets review <id>"));
   if (bet.decision) throw new UserError(`${bet.id} is already decided (${bet.decision.value}).`);
   const today = todayStr();
   const effort = await refreshEffort(store, bet);
@@ -360,16 +360,16 @@ async function cmdReview(args: Args): Promise<void> {
   if (values["memo-file"]) {
     const text = readFileSync(values["memo-file"], "utf8").trim();
     const bad = checkMemoNumbers(text, facts);
-    if (bad.length) throw new UserError(`The memo cites numbers that are not in the review facts: ${bad.join(", ")}. Use only the numbers from \`hone-bets review ${bet.id} --json\`, or say the number is unknown.`);
+    if (bad.length) throw new UserError(`The memo cites numbers that are not in the review facts: ${bad.join(", ")}. Use only the numbers from \`aikyu-bets review ${bet.id} --json\`, or say the number is unknown.`);
     if (text.split(/\s+/).length > 300) throw new UserError("Keep the memo under 250 words.");
     memo = text;
   }
   if (values["no-memo"]) memo = "_Memo skipped (--no-memo)._";
 
   const file = `${bet.id}-${today}.md`;
-  const front = YAML.stringify({ ...facts, generated_by: `hone-bets ${VERSION}`, memo_source: values["memo-file"] ? "skill (numbers checked)" : "template" }, { lineWidth: 100 });
+  const front = YAML.stringify({ ...facts, generated_by: `aikyu-bets ${VERSION}`, memo_source: values["memo-file"] ? "skill (numbers checked)" : "template" }, { lineWidth: 100 });
   const sensitive = bet.sensitive_areas.length ? `\n> Sensitive area(s): ${bet.sensitive_areas.join(", ")}. Check who is affected before deciding.\n` : "";
-  const content = `---\n${front}---\n\n# Review: ${bet.title}\n\nPrediction at open: ${pct(bet.prediction)}. Outcome: **${ev.outcome}**. Recommendation: **${rec.value ?? "wait"}**.\n${sensitive}\n${memo}\n\n_${EFFORT_CAVEAT}_\n\n## Decision\n\nPending. A person records it with \`hone-bets decide ${bet.id} keep|iterate|kill|extend --why "..."\`. The tool never decides.\n`;
+  const content = `---\n${front}---\n\n# Review: ${bet.title}\n\nPrediction at open: ${pct(bet.prediction)}. Outcome: **${ev.outcome}**. Recommendation: **${rec.value ?? "wait"}**.\n${sensitive}\n${memo}\n\n_${EFFORT_CAVEAT}_\n\n## Decision\n\nPending. A person records it with \`aikyu-bets decide ${bet.id} keep|iterate|kill|extend --why "..."\`. The tool never decides.\n`;
   const path = store.writeReview(file, content);
   bet.reviews.push({ at: nowIso(), due: bet.review_date, outcome: ev.outcome, reasons: ev.reasons, recommendation: rec.value, recommendation_reasons: rec.reasons, file: relative(store.root, path) });
   if (bet.live_at) bet.status = "in_review";
@@ -378,7 +378,7 @@ async function cmdReview(args: Args): Promise<void> {
   if (!values.json) {
     console.log(`${bet.title}: ${ev.outcome.toUpperCase()} → recommends ${rec.value ?? "waiting"}\n`);
     console.log(memo);
-    console.log(`\nWrote ${relative(process.cwd(), path)}. Now decide: hone-bets decide ${bet.id} keep|iterate|kill|extend --why "..."`);
+    console.log(`\nWrote ${relative(process.cwd(), path)}. Now decide: aikyu-bets decide ${bet.id} keep|iterate|kill|extend --why "..."`);
   }
 }
 
@@ -389,12 +389,12 @@ async function cmdDecide(args: Args): Promise<void> {
   });
   const store = Store.open();
   const policy = store.policy();
-  const bet = store.bet(need(positionals[0], "Usage: hone-bets decide <id> keep|iterate|kill|extend --why \"...\""));
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets decide <id> keep|iterate|kill|extend --why \"...\""));
   const value = need(oneOf(positionals[1], DECISIONS, "decision"), `Say the decision: ${DECISIONS.join(", ")}.`);
   const why = need(values.why, `--why is required: one sentence, in your words, on why you chose ${value}.`);
   if (bet.decision) throw new UserError(`${bet.id} is already decided (${bet.decision.value} on ${bet.decision.at.slice(0, 10)}). Decisions are not rewritten; open a follow-up bet instead.`);
   const last = bet.reviews.at(-1);
-  if (!last) throw new UserError(`Review ${bet.id} first (\`hone-bets review ${bet.id}\`), so the decision sits next to the evidence.`);
+  if (!last) throw new UserError(`Review ${bet.id} first (\`aikyu-bets review ${bet.id}\`), so the decision sits next to the evidence.`);
   const by = actor(store, values.by);
   const hours = num(values["human-hours"], "human-hours") ?? null;
   const reviewPath = join(store.root, last.file);
@@ -427,7 +427,7 @@ async function cmdDecide(args: Args): Promise<void> {
   store.event("decide", bet.id, by, { value, why, human_hours: hours, recommendation: last.recommendation });
   console.log(`Recorded: ${bet.id} → ${value}. ${value === last.recommendation ? "Matches" : "Differs from"} the recommendation (${last.recommendation ?? "none"}).`);
   if (value === "kill") console.log(`Removal checklist added to ${last.file}.`);
-  if (value === "iterate" || values.next) console.log(`Open the next attempt with \`hone-bets open --follows ${bet.id} ...\` so the history links up.`);
+  if (value === "iterate" || values.next) console.log(`Open the next attempt with \`aikyu-bets open --follows ${bet.id} ...\` so the history links up.`);
 }
 
 function appendTo(path: string, text: string): void {
@@ -471,7 +471,7 @@ async function cmdSpend(args: Args): Promise<void> {
   }).sort((a, b) => b.totals.cost_usd - a.totals.cost_usd);
   const all = totals(sessionEfforts(scoped, pricing, idle));
   if (values.json) { console.log(JSON.stringify({ days, scope: values.all ? "all" : paths, transcripts: dir, files, pricing: pricingPath, total: all, rows }, null, 2)); return; }
-  if (!files) { console.log(`No Claude Code transcripts found in ${dir}. Set HONE_BETS_TRANSCRIPTS if they live elsewhere.`); return; }
+  if (!files) { console.log(`No Claude Code transcripts found in ${dir}. Set AIKYU_BETS_TRANSCRIPTS if they live elsewhere.`); return; }
   if (!scoped.length) { console.log(`No Claude Code activity in the last ${days} days ${values.all ? "" : `under ${paths.join(", ") || "this folder"} (try --all)`}.`); return; }
   const limit = num(values.limit, "limit") ?? 15;
   console.log(`Agent spend, last ${days} days, ${values.all ? "all projects" : `this repo`} (API-equivalent)\n`);
@@ -485,7 +485,7 @@ async function cmdSpend(args: Args): Promise<void> {
   console.log(`\nTotal ${effortLine(all)}`);
   if (!values.all && all.cost_usd > 0) console.log(`${usd(unbetCost)} (${pct(unbetCost / all.cost_usd)}) went to branches with no bet: nobody wrote down what they were expected to do.`);
   if (all.unpriced_models.length) console.log(`No price for: ${all.unpriced_models.join(", ")} (shown as +?). Add them to your pricing file.`);
-  console.log(`\nPrices: ${bundled ? `bundled example as of ${pricing.as_of} (copy it to ~/.hone/bets-pricing.yaml and check it)` : `${pricingPath} (as of ${pricing.as_of})`}. On a subscription you pay a flat fee, not this.`);
+  console.log(`\nPrices: ${bundled ? `bundled example as of ${pricing.as_of} (copy it to ~/.aikyu/bets-pricing.yaml and check it)` : `${pricingPath} (as of ${pricing.as_of})`}. On a subscription you pay a flat fee, not this.`);
   console.log(`Claude Code deletes transcripts after cleanupPeriodDays (default 30). Open a bet and its effort is kept in .bets/.`);
 }
 
@@ -504,15 +504,15 @@ async function cmdDoctor(): Promise<number> {
     const leaks = walk(store.dir).filter((p) => secret.test(readFileSync(p, "utf8")));
     if (leaks.length) fail(`Something that looks like a secret is in ${leaks.map((p) => relative(store!.root, p)).join(", ")}. Remove it and rotate the key: .bets/ is committed.`);
     else ok("no secrets found in .bets/");
-    if (store.config().adapter === "posthog") warn("adapter: posthog is planned for v0.2. For now, use the PostHog MCP through the skill, then `hone-bets record`.");
+    if (store.config().adapter === "posthog") warn("adapter: posthog is planned for v0.2. For now, use the PostHog MCP through the skill, then `aikyu-bets record`.");
   }
   try {
     const { calls, dir, files } = await loadCalls(store);
-    if (!files) warn(`No transcripts found in ${dir}. Effort will read as zero. Set HONE_BETS_TRANSCRIPTS if they live elsewhere.`);
+    if (!files) warn(`No transcripts found in ${dir}. Effort will read as zero. Set AIKYU_BETS_TRANSCRIPTS if they live elsewhere.`);
     else ok(`${files} transcript file(s) in ${dir}, ${int(calls.length)} API calls after de-duplication`);
     const { pricing, path, bundled } = loadPricing(store, PACKAGE_DIR);
     const age = (Date.parse(todayStr()) - Date.parse(pricing.as_of)) / 86_400_000;
-    if (bundled) warn(`Using the bundled example prices (as of ${pricing.as_of}). Copy templates/pricing.example.yaml to ~/.hone/bets-pricing.yaml and check it.`);
+    if (bundled) warn(`Using the bundled example prices (as of ${pricing.as_of}). Copy templates/pricing.example.yaml to ~/.aikyu/bets-pricing.yaml and check it.`);
     else ok(`pricing from ${path}`);
     if (age > 90) warn(`Prices are ${Math.round(age)} days old. Check the provider's current price page.`);
     const models = [...new Set(calls.map((c) => c.model + (c.speed === "fast" ? " (fast)" : "")))];
@@ -523,7 +523,7 @@ async function cmdDoctor(): Promise<number> {
   return worst;
 }
 
-const HELP = `hone-bets ${VERSION}: treat every feature as a bet.
+const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 
 Before you build   init · open
 While you build    status · link · spend
@@ -531,27 +531,27 @@ When it ships      live
 On review day      record · note · review · decide
 Over time          report · list · show · doctor
 
-  hone-bets spend [--days 30] [--all]           What the agent spent, by branch. Works before init.
-  hone-bets init [--owner name]
-  hone-bets open --title T --hypothesis H --metric M --threshold X --kill-at Y
+  aikyu-bets spend [--days 30] [--all]           What the agent spent, by branch. Works before init.
+  aikyu-bets init [--owner name]
+  aikyu-bets open --title T --hypothesis H --metric M --threshold X --kill-at Y
                  --guardrail G (--limit L | --tolerance R) --review YYYY-MM-DD --p 0.6
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
                  [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id]
-  hone-bets status                              Bet on this branch and its effort so far
-  hone-bets link <id> --branch B | --session S
-  hone-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]
-  hone-bets record <id> --metric M --value V --n N --method experiment|flag_comparison|before_after|manual
+  aikyu-bets status                              Bet on this branch and its effort so far
+  aikyu-bets link <id> --branch B | --session S
+  aikyu-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]
+  aikyu-bets record <id> --metric M --value V --n N --method experiment|flag_comparison|before_after|manual
                  [--baseline B] [--source S] [--caveat text]
-  hone-bets note <id> "text"
-  hone-bets review <id> [--memo-file memo.md] [--json] [--no-memo]
-  hone-bets decide <id> keep|iterate|kill|extend --why "..." [--human-hours N] [--by name] [--review YYYY-MM-DD] [--force]
-  hone-bets report [--since YYYY-MM-DD] [--owner name] [--format md|json]
-  hone-bets list [--status s] [--overdue] [--json]
-  hone-bets show <id> [--json]
-  hone-bets doctor
+  aikyu-bets note <id> "text"
+  aikyu-bets review <id> [--memo-file memo.md] [--json] [--no-memo]
+  aikyu-bets decide <id> keep|iterate|kill|extend --why "..." [--human-hours N] [--by name] [--review YYYY-MM-DD] [--force]
+  aikyu-bets report [--since YYYY-MM-DD] [--owner name] [--format md|json]
+  aikyu-bets list [--status s] [--overdue] [--json]
+  aikyu-bets show <id> [--json]
+  aikyu-bets doctor
 
-Docs: https://github.com/derekchoyai/hone/tree/main/bets`;
+Docs: https://github.com/derekchoyai/aikyu/tree/main/bets`;
 
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -577,8 +577,8 @@ export async function main(argv: string[]): Promise<number> {
     }
   } catch (e) {
     if (e instanceof UserError || e instanceof ValidationError) { console.error(e.message); return 1; }
-    if ((e as any)?.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" || (e as any)?.code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE" || (e as any)?.code === "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL") { console.error(`${(e as Error).message}\nRun \`hone-bets help\` for usage.`); return 1; }
-    console.error(`hone-bets: ${(e as Error).message}`);
+    if ((e as any)?.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" || (e as any)?.code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE" || (e as any)?.code === "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL") { console.error(`${(e as Error).message}\nRun \`aikyu-bets help\` for usage.`); return 1; }
+    console.error(`aikyu-bets: ${(e as Error).message}`);
     return 2;
   }
 }

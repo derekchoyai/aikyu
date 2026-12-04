@@ -1,6 +1,6 @@
-# Hone Bets: positioning, prior art and risks
+# AIKyu Bets: positioning, prior art and risks
 
-Research done 2026-12-03 to test whether Hone Bets is worth building and where it can be
+Research done 2026-12-03 to test whether AIKyu Bets is worth building and where it can be
 different. Sources are linked; where a claim came from a search summary rather than the page
 itself, it says so.
 
@@ -41,7 +41,7 @@ a **point of view, shipped as a format and a ritual**:
    It's the number that makes "building is cheap" honest: cheap per feature, not per *kept*
    feature.
 2. **Your calibration as a builder.** Experiment platforms judge features. This judges the
-   person's calls, the same move Hone makes for AI-assisted work.
+   person's calls, the same move AIKyu makes for AI-assisted work.
 3. **Rules before results, enforced.** The bet can't open without its kill line and guardrail;
    a decision can't be recorded without a review; the memo can't cite a number that isn't in the
    facts; decisions can't be rewritten.
@@ -57,7 +57,7 @@ more is easy for them to like.
 ## Risks, in order, and what v0.1 does about each
 
 1. **Builders skip the ritual.** It's friction before any payoff, and the first payoff comes
-   weeks later. → `hone-bets spend` gives a number on day one from data already on disk, and
+   weeks later. → `aikyu-bets spend` gives a number on day one from data already on disk, and
    shows how much spend went to branches nobody wrote a bet for. Opening a bet is six drafted
    questions, mostly confirmations.
 2. **Most bets end "inconclusive"** on low-traffic products, which makes Brier scores noise.

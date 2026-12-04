@@ -1,4 +1,4 @@
-# Hone judgment-check — GitHub Action
+# AIKyu judgment-check — GitHub Action
 
 Gate AI-assisted changes on whether the **author understands them**. On a pull request,
 the author is asked a few judgment questions about the change; the answers are scored, and
@@ -20,7 +20,7 @@ jobs:
   judgment-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: derekchoyai/hone/integrations/github-action@v0
+      - uses: derekchoyai/aikyu/integrations/github-action@v0
         with:
           domain: coding
           paths: "src/**/*.ts"

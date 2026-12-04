@@ -1,10 +1,10 @@
 {
-  "name": "hone",
-  "description": "Hone: tools for keeping your judgment sharp when AI does the building.",
+  "name": "aikyu",
+  "description": "AIKyu: tools for keeping your judgment sharp when AI does the building.",
   "owner": { "name": "Derek Choy" },
   "plugins": [
     {
-      "name": "hone-bets",
+      "name": "aikyu-bets",
       "source": "./bets",
       "description": "Treat every feature as a bet: predict before you build, see what the agent spent, check the result on a set date, keep a track record."
     }

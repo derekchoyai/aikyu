@@ -1,5 +1,5 @@
 # What this product must never test, decided by people, not by data.
-# `hone-bets open` makes the builder confirm each never_test rule doesn't apply (--policy-ok <ids>),
+# `aikyu-bets open` makes the builder confirm each never_test rule doesn't apply (--policy-ok <ids>),
 # and records who confirmed it. If one applies, the bet cannot open. Edit these to fit your product.
 version: 1
 min_sample: 100                 # below this n, a reading is inconclusive. Low-traffic products may lower it, knowingly.

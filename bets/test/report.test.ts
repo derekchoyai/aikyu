@@ -76,5 +76,5 @@ test("rendered report shows sample sizes and the early-signal warning", () => {
   const md = renderReport(buildReport(bets, { today: "2026-12-12" }));
   assert.match(md, /Fewer than 10 resolved bets/);
   assert.match(md, /\(n=4\)/);
-  assert.match(md, /does not change any Hone AI-Q score/);
+  assert.match(md, /does not change any AIKyu AI-Q score/);
 });

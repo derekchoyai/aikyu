@@ -1,5 +1,5 @@
 {
-  "name": "hone-sdk",
+  "name": "aikyu-sdk",
   "version": "0.2.0",
   "description": "the open AI-Q standard SDK \u2014 measure a human AI-Q over AI-assisted work: Discernment, Delegation, Design (bring-your-own-model).",
   "license": "Apache-2.0",
@@ -22,14 +22,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "keywords": [
-    "hone",
+    "aikyu",
     "judgment",
     "ai-evaluation",
     "ai-judgment",
     "llm",
     "human-in-the-loop",
     "ai-governance",
-    "hone",
+    "aikyu",
     "judgment-score",
     "open-judgment-framework"
   ],
@@ -38,12 +38,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/derekchoyai/hone.git",
+    "url": "git+https://github.com/derekchoyai/aikyu.git",
     "directory": "sdk/typescript"
   },
-  "homepage": "https://github.com/derekchoyai/hone#readme",
+  "homepage": "https://github.com/derekchoyai/aikyu#readme",
   "bugs": {
-    "url": "https://github.com/derekchoyai/hone/issues"
+    "url": "https://github.com/derekchoyai/aikyu/issues"
   },
   "author": "Derek Choy"
 }

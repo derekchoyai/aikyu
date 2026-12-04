@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/derekchoyai/hone/bets/schema/bet.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/bets/schema/bet.schema.json",
   "title": "Bet",
   "description": "One feature framed as a falsifiable expectation. Stored at .bets/bets/<id>.yaml.",
   "type": "object",

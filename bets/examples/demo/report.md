@@ -40,5 +40,5 @@ Calibration: when you said X, how often did it hit?
 
 High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.
 
-Calibration is informative only. It does not change any Hone AI-Q score.
+Calibration is informative only. It does not change any AIKyu AI-Q score.
 

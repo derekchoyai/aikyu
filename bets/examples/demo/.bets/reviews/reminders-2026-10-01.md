@@ -43,7 +43,7 @@ effort:
   sessions: 3
   unpriced_models: []
 notes: []
-generated_by: hone-bets 0.1.0
+generated_by: aikyu-bets 0.1.0
 memo_source: template
 ---
 

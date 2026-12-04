@@ -49,7 +49,7 @@ export class Store {
   static open(cwd = process.cwd()): Store {
     const root = findRepoRoot(cwd);
     if (!root || !existsSync(join(root, ".bets"))) {
-      throw new UserError("No .bets/ folder found here or above. Run `hone-bets init` in your product repo first.");
+      throw new UserError("No .bets/ folder found here or above. Run `aikyu-bets init` in your product repo first.");
     }
     return new Store(root);
   }
@@ -78,7 +78,7 @@ export class Store {
 
   bet(id: string): Bet {
     const p = this.betPath(id);
-    if (!existsSync(p)) throw new UserError(`No bet called "${id}". Run \`hone-bets list\` to see bet ids.`);
+    if (!existsSync(p)) throw new UserError(`No bet called "${id}". Run \`aikyu-bets list\` to see bet ids.`);
     return validateBet(readYaml(p), p);
   }
 
@@ -118,19 +118,19 @@ export class Store {
   }
 }
 
-export function honeHome(): string {
-  return process.env.HONE_HOME ?? join(homedir(), ".hone");
+export function aikyuHome(): string {
+  return process.env.AIKYU_HOME ?? join(homedir(), ".aikyu");
 }
 
 export function transcriptsDir(config?: Config): string {
-  if (process.env.HONE_BETS_TRANSCRIPTS) return process.env.HONE_BETS_TRANSCRIPTS;
+  if (process.env.AIKYU_BETS_TRANSCRIPTS) return process.env.AIKYU_BETS_TRANSCRIPTS;
   if (config?.transcripts_dir) return config.transcripts_dir.replace(/^~(?=\/|$)/, homedir());
   const base = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
   return join(base, "projects");
 }
 
 /**
- * Pricing lookup order: config.pricing → .bets/pricing.yaml → ~/.hone/bets-pricing.yaml →
+ * Pricing lookup order: config.pricing → .bets/pricing.yaml → ~/.aikyu/bets-pricing.yaml →
  * the example file shipped with the package (flagged as such, because prices change).
  */
 export function loadPricing(store: Store | null, packageDir: string): { pricing: Pricing; path: string; bundled: boolean } {
@@ -140,7 +140,7 @@ export function loadPricing(store: Store | null, packageDir: string): { pricing:
     if (cfg.pricing) candidates.push(resolve(store.root, cfg.pricing.replace(/^~(?=\/|$)/, homedir())));
     candidates.push(join(store.dir, "pricing.yaml"));
   }
-  candidates.push(join(honeHome(), "bets-pricing.yaml"));
+  candidates.push(join(aikyuHome(), "bets-pricing.yaml"));
   for (const p of candidates) {
     if (existsSync(p)) return { pricing: validatePricing(readYaml(p), p), path: p, bundled: false };
   }

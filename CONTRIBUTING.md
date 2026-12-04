@@ -1,6 +1,6 @@
-# Contributing to Hone
+# Contributing to AIKyu
 
-Hone is an early, open toolkit for measuring **AI-Q** — a person's judgment over
+AIKyu is an early, open toolkit for measuring **AI-Q** — a person's judgment over
 AI-assisted work. The fastest way to make AI-Q *the* shared vocabulary for human-judgment
 measurement is to make it genuinely useful in real workflows — so the most valuable
 contributions are practical, not philosophical.
@@ -23,7 +23,7 @@ contributions are practical, not philosophical.
 
 ## Principles
 
-- **Tool over manifesto.** If a change makes Hone easier to *use*, it's probably good.
+- **Tool over manifesto.** If a change makes AIKyu easier to *use*, it's probably good.
 - **Auditable over clever.** Scores must be explainable from the rubric. No black boxes.
 - **Provider-neutral.** Nothing should hard-depend on a single model vendor.
 - **Permissive.** All contributions are under [Apache-2.0](LICENSE).
@@ -36,7 +36,7 @@ contributions are practical, not philosophical.
 
 ## What belongs elsewhere
 
-Hone (and the open AI-Q standard it implements) is the framework. Hosted reviews, stored
+AIKyu (and the open AI-Q standard it implements) is the framework. Hosted reviews, stored
 judgment profiles, team dashboards, benchmark datasets, and adaptive coaching are out of
-scope here — those live in the hosted Hone app built on it. Keep this repo a clean,
+scope here — those live in the hosted AIKyu app built on it. Keep this repo a clean,
 embeddable building block.

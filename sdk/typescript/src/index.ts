@@ -1,5 +1,5 @@
 /**
- * hone-sdk — the open AI-Q standard reference SDK.
+ * aikyu-sdk — the open AI-Q standard reference SDK.
  *
  * Measures a human's AI-Q — their judgment over AI-assisted work, across the three Ds
  * (spec/aiq.md): Discernment (the six dimensions — can they catch the AI's mistakes?),
@@ -7,7 +7,7 @@
  * and Design (a longitudinal property; never a per-review number).
  *
  * Bring-your-own-model: you pass a `ModelFn` that calls whatever LLM you like;
- * Hone never touches your keys.
+ * AIKyu never touches your keys.
  *
  * Two calls:
  *   analyzeWork()    -> decompose the work + generate an interview
@@ -196,7 +196,7 @@ export function aiqFrom(sub: { discernment?: number; delegation?: number }): num
   const parts: [number, number][] = [];
   if (typeof sub.discernment === "number") parts.push([AIQ_WEIGHTS.discernment, sub.discernment]);
   if (typeof sub.delegation === "number") parts.push([AIQ_WEIGHTS.delegation, sub.delegation]);
-  if (!parts.length) throw new Error("Hone: aiqFrom needs at least one assessed sub-score.");
+  if (!parts.length) throw new Error("AIKyu: aiqFrom needs at least one assessed sub-score.");
   const wsum = parts.reduce((a, [w]) => a + w, 0);
   return Math.round(parts.reduce((a, [w, s]) => a + w * s, 0) / wsum);
 }
@@ -432,7 +432,7 @@ export function extractJSON<T>(text: string): T {
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   const candidate = fence ? fence[1] : text;
   const start = candidate.search(/[[{]/);
-  if (start === -1) throw new Error("Hone: no JSON found in model response.");
+  if (start === -1) throw new Error("AIKyu: no JSON found in model response.");
   const open = candidate[start];
   const close = open === "{" ? "}" : "]";
   let depth = 0;
@@ -453,7 +453,7 @@ export function extractJSON<T>(text: string): T {
       if (depth === 0) return JSON.parse(candidate.slice(start, i + 1)) as T;
     }
   }
-  throw new Error("Hone: unterminated JSON in model response.");
+  throw new Error("AIKyu: unterminated JSON in model response.");
 }
 
 export { RUBRIC_FOCUS };

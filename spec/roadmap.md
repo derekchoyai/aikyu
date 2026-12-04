@@ -1,6 +1,6 @@
-# Hone Roadmap
+# AIKyu Roadmap
 
-Hone is intentionally small at v0.1. Scope grows only as real usage and contributors
+AIKyu is intentionally small at v0.1. Scope grows only as real usage and contributors
 justify it — a neglected, sprawling repo signals abandonment, which is worse for
 credibility than a tight, maintained core.
 
@@ -40,7 +40,7 @@ credibility than a tight, maintained core.
 ## Out of scope (by design — belongs in the hosted product, not the framework)
 
 The boundary: **single-machine memory is open; aggregate memory is the product.** The local
-MCP keeps a judgment profile on your own machine (`~/.hone/profile.json`) and personalizes
+MCP keeps a judgment profile on your own machine (`~/.aikyu/profile.json`) and personalizes
 reviews from it — that stays open. What needs many users or many devices does not:
 
 - Cross-device, synced judgment profiles (the Judgment Graph).

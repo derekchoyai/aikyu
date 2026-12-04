@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
-  "name": "io.github.derekchoyai/hone",
-  "description": "Score your judgment over AI-assisted work. Hone scores you, not the model.",
-  "version": "0.3.0",
+  "name": "io.github.derekchoyai/aikyu",
+  "description": "Score your judgment over AI-assisted work. AIKyu scores you, not the model.",
+  "version": "0.4.0",
   "repository": {
-    "url": "https://github.com/derekchoyai/hone",
+    "url": "https://github.com/derekchoyai/aikyu",
     "source": "github"
   },
-  "websiteUrl": "https://github.com/derekchoyai/hone",
+  "websiteUrl": "https://github.com/derekchoyai/aikyu",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/derekchoyai/hone/releases/download/v0.3.0/hone.mcpb",
-      "version": "0.3.0",
+      "identifier": "https://github.com/derekchoyai/aikyu/releases/download/v0.4.0/aikyu.mcpb",
+      "version": "0.4.0",
       "fileSha256": "8a0380daf3fc074e0cffbc854c6696eea0ad4aa4a918efe53ac8f19ca72e1de9",
       "transport": {
         "type": "stdio"

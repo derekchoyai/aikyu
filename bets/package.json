@@ -1,11 +1,11 @@
 {
-  "name": "hone-bets",
+  "name": "aikyu-bets",
   "version": "0.1.0",
   "description": "Treat every feature as a bet: write down what you expect before you build, see what the coding agent spent on it, check the result on a set date, and keep a track record of your product calls.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "hone-bets": "./dist/cli.js"
+    "aikyu-bets": "./dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -40,7 +40,7 @@
     "posthog",
     "ai-coding",
     "decision-journal",
-    "hone"
+    "aikyu"
   ],
   "dependencies": {
     "yaml": "^2.6.0"
@@ -52,12 +52,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/derekchoyai/hone.git",
+    "url": "git+https://github.com/derekchoyai/aikyu.git",
     "directory": "bets"
   },
-  "homepage": "https://github.com/derekchoyai/hone/tree/main/bets#readme",
+  "homepage": "https://github.com/derekchoyai/aikyu/tree/main/bets#readme",
   "bugs": {
-    "url": "https://github.com/derekchoyai/hone/issues"
+    "url": "https://github.com/derekchoyai/aikyu/issues"
   },
   "author": "Derek Choy"
 }

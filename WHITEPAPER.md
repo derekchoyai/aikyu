@@ -138,7 +138,7 @@ learning contexts. Friction is a dial, set by stakes.
 Judgment metrics only matter if they are trusted and adopted, and the audience most
 affected — engineers, researchers, analysts, product managers — is rightly skeptical of
 anyone claiming to measure their understanding. A proprietary black box cannot earn that
-trust. An open, inspectable, modifiable standard can. Hone is therefore Apache-2.0 across
+trust. An open, inspectable, modifiable standard can. AIKyu is therefore Apache-2.0 across
 the spec, rubrics, prompts, schemas, SDK, and integrations. A hosted product may build on
 it (for longitudinal profiles, team analytics, and adaptive coaching at scale), but the
 framework itself stays free and open.
@@ -152,5 +152,5 @@ of real workflows. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-*AI-Q is the open standard; Hone is the open-source toolkit that implements it. The hosted
-Hone app builds on both (in private beta).*
+*AI-Q is the open standard; AIKyu is the open-source toolkit that implements it. The hosted
+AIKyu app builds on both (in private beta).*

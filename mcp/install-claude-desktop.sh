@@ -1,5 +1,5 @@
 #!/bin/bash
-# Adds the Hone MCP server to Claude Desktop's config.
+# Adds the AIKyu MCP server to Claude Desktop's config.
 # IMPORTANT: fully quit Claude Desktop (Cmd+Q) BEFORE running this —
 # Desktop rewrites its config on quit and will erase edits made while it runs.
 set -e
@@ -24,12 +24,12 @@ try:
     cfg = json.load(open(config_path))
 except FileNotFoundError:
     cfg = {}
-cfg.setdefault("mcpServers", {})["hone"] = {"command": "node", "args": [server_js]}
+cfg.setdefault("mcpServers", {})["aikyu"] = {"command": "node", "args": [server_js]}
 json.dump(cfg, open(config_path, "w"), ensure_ascii=False, indent=2)
-print("✓ Added 'hone' MCP server to Claude Desktop config:")
+print("✓ Added 'aikyu' MCP server to Claude Desktop config:")
 print("  ", server_js)
 PY
 
 echo ""
 echo "Now open Claude Desktop. In a chat, click the sliders icon (Search & tools)"
-echo "and check that 'hone' is listed and enabled. Then try: \"run hone on <work>\"."
+echo "and check that 'aikyu' is listed and enabled. Then try: \"run aikyu on <work>\"."

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/derekchoyai/hone/bets/schema/pricing.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/bets/schema/pricing.schema.json",
   "title": "Pricing",
   "description": "USD per million tokens. Check against the provider's current price page.",
   "type": "object",

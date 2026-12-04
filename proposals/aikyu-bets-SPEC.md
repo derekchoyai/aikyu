@@ -1,6 +1,6 @@
-# Hone Bets: build spec v0.1
+# AIKyu Bets: build spec v0.1
 
-Working name: **Hone Bets**. Owner: Derek Choy. Written 2026-12-03. Status: ready to build. Target: a new package inside this repo (`derekchoyai/hone`), Apache-2.0, local-first.
+Working name: **AIKyu Bets**. Owner: Derek Choy. Written 2026-12-03. Status: ready to build. Target: a new package inside this repo (`derekchoyai/aikyu`), Apache-2.0, local-first.
 
 This document is the brief for the agent building it. Read it all before starting. Section 20 lists open questions with a default for each; build with the defaults and flag the question in the PR rather than stopping.
 
@@ -10,7 +10,7 @@ This document is the brief for the agent building it. Read it all before startin
 
 AI has made building a feature cheap. Teams can now ship many more things and let real usage decide what stays, but almost nobody writes down what they expected before they build, records what the build cost, or goes back to check. The result is products full of features nobody can justify, and builders who never learn whether their instincts were any good.
 
-Hone Bets is a Claude Code skill plus a small CLI that treats every feature as a **bet**:
+AIKyu Bets is a Claude Code skill plus a small CLI that treats every feature as a **bet**:
 
 1. **Before building**, it takes about 60 seconds to record the bet: what you expect to happen, the one metric that would show it, the threshold, a guardrail metric that must not get worse, a review date, a kill rule, and how confident you are.
 2. **While building**, it attributes the coding agent's effort (tokens, cost, active time) to that bet automatically, from the agent's own session logs.
@@ -18,7 +18,7 @@ Hone Bets is a Claude Code skill plus a small CLI that treats every feature as a
 4. **A person decides.** The tool records the decision and why. It never decides, ships or removes code by itself.
 5. **Over time**, it reports the builder's track record: how often their bets hit, how well calibrated their confidence was, and what each kept feature cost.
 
-The last step is what makes it a Hone tool. Hone measures whether a person can stand behind AI-assisted work. Hone Bets measures whether a builder's product calls hold up against reality, which is the same judgment applied to what gets built.
+The last step is what makes it a AIKyu tool. AIKyu measures whether a person can stand behind AI-assisted work. AIKyu Bets measures whether a builder's product calls hold up against reality, which is the same judgment applied to what gets built.
 
 ## 2. Why now, and the idea behind it
 
@@ -29,7 +29,7 @@ From Derek's newsletter (issue 1, "Who holds the pen", and the planned follow-up
 - But some things should never be decided by the market: what must never be tested (consent, regulated claims), what counts as success (easy metrics reward the wrong thing), and when to remove things (cheap to build is not cheap to own).
 - So judgment moves from picking features to setting the rules of the bet. People decide what's allowed and what counts as working. The data and an AI process do more of the choosing inside those rules, and every recommendation shows its reasons.
 
-Hone Bets encodes exactly that split.
+AIKyu Bets encodes exactly that split.
 
 ## 3. Principles (apply these whenever the spec is silent)
 
@@ -85,7 +85,7 @@ The skill asks, one question at a time, and proposes a draft answer for each fro
 5. What result means you remove it? (kill rule)
 6. How confident are you it will hit, from 5% to 95%? (prediction)
 
-Then it checks the bet against `.bets/policy.yaml` (section 12). If the bet touches a never-test item, it stops and says why, quoting the policy line. Otherwise it writes the bet file with the CLI (`hone-bets open ...`), links the current git branch, and shows a three-line summary.
+Then it checks the bet against `.bets/policy.yaml` (section 12). If the bet touches a never-test item, it stops and says why, quoting the policy line. Otherwise it writes the bet file with the CLI (`aikyu-bets open ...`), links the current git branch, and shows a three-line summary.
 
 Example exchange (tone reference):
 
@@ -105,15 +105,15 @@ Bets:  Opened bet lfa-reactions (review Jan 15). Branch feat/reactions is linked
 
 ### 6.2 Build (automatic)
 
-No action needed. Effort is attributed from Claude Code session logs by branch and repo (section 8). `hone-bets status` shows the running totals for the current branch's bet.
+No action needed. Effort is attributed from Claude Code session logs by branch and repo (section 8). `aikyu-bets status` shows the running totals for the current branch's bet.
 
 ### 6.3 Go live
 
-`hone-bets live <id> [--flag <key>] [--date YYYY-MM-DD]` marks the bet live (default date: today). If a feature flag or experiment key is given, the outcome adapter uses it for comparison. The skill offers this when it sees a merge to the main branch or the user says it shipped.
+`aikyu-bets live <id> [--flag <key>] [--date YYYY-MM-DD]` marks the bet live (default date: today). If a feature flag or experiment key is given, the outcome adapter uses it for comparison. The skill offers this when it sees a merge to the main branch or the user says it shipped.
 
 ### 6.4 Review (on or after the review date)
 
-`hone-bets review <id>` (or the skill: "review my bets", or a reminder at session start when a review is due):
+`aikyu-bets review <id>` (or the skill: "review my bets", or a reminder at session start when a review is due):
 
 1. Pulls evidence for the primary and guardrail metrics through the configured adapter.
 2. Computes the outcome deterministically (section 10.1).
@@ -123,7 +123,7 @@ No action needed. Effort is attributed from Claude Code session logs by branch a
 
 ### 6.5 Decide
 
-The skill asks the owner for a decision and one sentence of reasoning, plus "roughly how many hours did you personally spend on this, including review and testing?" (human hours). `hone-bets decide <id> keep|iterate|kill|extend --why "..." [--human-hours N] [--by NAME]`.
+The skill asks the owner for a decision and one sentence of reasoning, plus "roughly how many hours did you personally spend on this, including review and testing?" (human hours). `aikyu-bets decide <id> keep|iterate|kill|extend --why "..." [--human-hours N] [--by NAME]`.
 
 - `kill` produces a removal checklist in the review file (turn off flag, remove code paths, remove docs and UI entry points, remove tracking). It does not touch code.
 - `iterate` can open a follow-up bet linked to the original (`--next`).
@@ -131,14 +131,14 @@ The skill asks the owner for a decision and one sentence of reasoning, plus "rou
 
 ### 6.6 Report
 
-`hone-bets report [--since DATE] [--owner NAME] [--format md|json]` produces the track record (section 11).
+`aikyu-bets report [--since DATE] [--owner NAME] [--format md|json]` produces the track record (section 11).
 
 ## 7. Architecture
 
 ```
-hone/
-  bets/                         # new package: hone-bets (TypeScript, ESM, Node 20+)
-    package.json                # name "hone-bets", bin "hone-bets", Apache-2.0
+aikyu/
+  bets/                         # new package: aikyu-bets (TypeScript, ESM, Node 20+)
+    package.json                # name "aikyu-bets", bin "aikyu-bets", Apache-2.0
     src/
       cli.ts                    # command parsing (keep dependencies minimal)
       model/                    # types, zod schemas, lifecycle rules
@@ -152,7 +152,7 @@ hone/
         posthog.ts
       review/
         evaluate.ts             # deterministic outcome
-        memo.ts                 # LLM memo (bring-your-own-model, reuse hone-sdk's model plumbing if suitable)
+        memo.ts                 # LLM memo (bring-your-own-model, reuse aikyu-sdk's model plumbing if suitable)
       report/
         calibration.ts          # formulas in section 11
         render.ts               # markdown + json
@@ -166,12 +166,12 @@ hone/
   examples/
     bets-demo/                  # a tiny demo repo state with 3 resolved bets
   proposals/
-    hone-bets-SPEC.md           # this file
+    aikyu-bets-SPEC.md           # this file
 ```
 
-Match the conventions of `sdk/typescript` and `mcp/`: ESM, `tsc` build, strict types, Apache-2.0 headers if the repo uses them, no heavy frameworks. Reuse `hone-sdk` for model calls if its bring-your-own-model layer fits; otherwise add a thin provider layer that accepts an Anthropic or OpenAI key from the environment, like the rest of Hone.
+Match the conventions of `sdk/typescript` and `mcp/`: ESM, `tsc` build, strict types, Apache-2.0 headers if the repo uses them, no heavy frameworks. Reuse `aikyu-sdk` for model calls if its bring-your-own-model layer fits; otherwise add a thin provider layer that accepts an Anthropic or OpenAI key from the environment, like the rest of AIKyu.
 
-MCP tools (`bets_open`, `bets_review`, and so on, added to `hone-mcp`) are **v1.1**, after the CLI and skill work end to end.
+MCP tools (`bets_open`, `bets_review`, and so on, added to `aikyu-mcp`) are **v1.1**, after the CLI and skill work end to end.
 
 ## 8. Effort capture
 
@@ -190,12 +190,12 @@ Requirements:
   1. `cwd` is inside the bet's repo root (resolved real paths), and
   2. `gitBranch` is one of the bet's linked branches, and
   3. `timestamp` is between the bet's `opened_at` and its `decided_at` (or now).
-  Subagent entries (`isSidechain: true`) are included. Entries on the default branch, or on `HEAD` (detached), are never auto-attributed; the user can attach a session manually (`hone-bets link <id> --session <sessionId>`).
+  Subagent entries (`isSidechain: true`) are included. Entries on the default branch, or on `HEAD` (detached), are never auto-attributed; the user can attach a session manually (`aikyu-bets link <id> --session <sessionId>`).
 - **De-duplication:** the same API response can appear more than once (for example, streamed or compacted). De-duplicate on `message.id` or `requestId` when present, else on `uuid`.
-- **Cost:** `cost = Σ tokens × price` per model and token type, using `.bets/config.yaml → pricing` or `~/.hone/bets-pricing.yaml`. **Do not hardcode prices.** Ship `pricing.example.yaml` with a `as_of` date and a comment telling users to check current published pricing. If a model has no price entry, report tokens and mark cost as `unknown` for that model rather than guessing.
+- **Cost:** `cost = Σ tokens × price` per model and token type, using `.bets/config.yaml → pricing` or `~/.aikyu/bets-pricing.yaml`. **Do not hardcode prices.** Ship `pricing.example.yaml` with a `as_of` date and a comment telling users to check current published pricing. If a model has no price entry, report tokens and mark cost as `unknown` for that model rather than guessing.
 - **Agent active time:** sort the bet's entries by timestamp, sum the gaps between consecutive entries in the same session when the gap is 5 minutes or less (configurable `idle_gap_minutes`). Report as minutes. Also report session count and first and last activity.
 - **Human hours:** self-reported at decision time (optional, but the skill always asks). Never inferred.
-- **Caching:** store per-session aggregates in `~/.hone/bets-cache/` keyed by file path, size and modified time, so repeated `status` calls are fast.
+- **Caching:** store per-session aggregates in `~/.aikyu/bets-cache/` keyed by file path, size and modified time, so repeated `status` calls are fast.
 
 ### 8.2 Other agents (v2, design for it now)
 
@@ -251,11 +251,11 @@ Prompts for value, baseline, sample size and method, or accepts flags. This make
   2. Else if the bet has a feature flag key, compare users with the flag on against users with it off over the window (`method: flag_comparison`), and add the caveat that flag assignment may not be random.
   3. Else compare the window after `live_at` with an equal window before it (`method: before_after`), with caveats about seasonality and other changes shipped in the same period.
 - Return `n` for every reading. If `n` is below `policy.min_sample` (default 100), outcome becomes `inconclusive`.
-- **Skill-mediated alternative:** if no API key is configured but the user has the PostHog MCP installed in Claude Code, the skill may run the queries through the MCP and record results with `hone-bets record <id> --metric ... --value ... --n ... --method ... --source posthog-mcp`. The CLI path stays the deterministic, CI-friendly one.
+- **Skill-mediated alternative:** if no API key is configured but the user has the PostHog MCP installed in Claude Code, the skill may run the queries through the MCP and record results with `aikyu-bets record <id> --metric ... --value ... --n ... --method ... --source posthog-mcp`. The CLI path stays the deterministic, CI-friendly one.
 
 ### 9.4 Feedback (v1, light)
 
-`hone-bets note <id> "text"` stores qualitative feedback (a user quote, a support ticket summary, a comment) as evidence with `method: manual` and no value. The memo may quote notes but outcome logic ignores them.
+`aikyu-bets note <id> "text"` stores qualitative feedback (a user quote, a support ticket summary, a comment) as evidence with `method: manual` and no value. The memo may quote notes but outcome logic ignores them.
 
 ### 9.5 Revenue (v2)
 
@@ -288,7 +288,7 @@ Rules: never invent numbers; if a number isn't in the inputs, say it's unknown. 
 
 ## 11. Track record and calibration
 
-`hone-bets report` computes, over resolved bets (outcome is `hit`, `miss` or `guardrail_breach`; `inconclusive` is reported separately):
+`aikyu-bets report` computes, over resolved bets (outcome is `hit`, `miss` or `guardrail_breach`; `inconclusive` is reported separately):
 
 | Metric | Formula |
 |---|---|
@@ -304,7 +304,7 @@ Rules: never invent numbers; if a number isn't in the inputs, say it's unknown. 
 
 Show the number of resolved bets next to every figure, and print "fewer than 10 resolved bets, treat these as early signals" when that's the case.
 
-**Relationship to AI-Q:** informative only in v1. The report may note that calibration relates to Hone's Verification and Confidence calibration dimensions (see `spec/judgment-dimensions.md`), but it must not change the AI-Q composite or emit an AI-Q score. Any formal mapping is a spec change for a later version (open question 20.4).
+**Relationship to AI-Q:** informative only in v1. The report may note that calibration relates to AIKyu's Verification and Confidence calibration dimensions (see `spec/judgment-dimensions.md`), but it must not change the AI-Q composite or emit an AI-Q score. Any formal mapping is a spec change for a later version (open question 20.4).
 
 ## 12. Policy and guardrails
 
@@ -336,7 +336,7 @@ Front matter in the same style as `skills/claude/SKILL.md`, with a description t
 
 Behaviour requirements:
 
-- **Voice:** brief, warm and plain, in the same family as Sol in the main Hone skill, but faster. This is a 60-second ritual, not an interview.
+- **Voice:** brief, warm and plain, in the same family as Sol in the main AIKyu skill, but faster. This is a 60-second ritual, not an interview.
 - **Never decide.** Ask for the decision; record it in the person's words.
 - **Draft, then confirm.** Propose answers from context so the builder edits rather than writes.
 - **Refuse to open a bet without** primary metric, threshold, guardrail, review date, kill rule and prediction. Offer sensible defaults (for example a 21-day window) but make the builder confirm them.
@@ -348,19 +348,19 @@ Behaviour requirements:
 
 | Command | Does |
 |---|---|
-| `hone-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml` and `pricing.example.yaml`. All of `.bets/` is meant to be committed; secrets never go there |
-| `hone-bets open --title ... --hypothesis ... --metric ... --threshold ... --guardrail ... [--tolerance r \| --limit x] --review YYYY-MM-DD --kill ... --p 0.6 [--branch name] [--owner name]` | Creates a bet (status `open`), links the current branch by default |
-| `hone-bets list [--status s] [--overdue]` | Table of bets |
-| `hone-bets show <id>` | Bet details, effort so far, evidence |
-| `hone-bets link <id> --branch b \| --session id` | Adds a branch or a specific session |
-| `hone-bets status` | Bet for the current branch, effort so far |
-| `hone-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks live |
-| `hone-bets record <id> --metric m --value v [--baseline b] --n n --method m [--source s]` | Adds evidence manually or from the skill |
-| `hone-bets note <id> "text"` | Adds qualitative feedback |
-| `hone-bets review <id> [--no-memo]` | Pulls evidence, evaluates, writes the memo |
-| `hone-bets decide <id> keep\|iterate\|kill\|extend --why "..." [--human-hours n] [--by name] [--next] [--review d]` | Records the decision |
-| `hone-bets report [--since d] [--owner o] [--format md\|json]` | Track record |
-| `hone-bets doctor` | Checks transcripts are readable, pricing covers the models seen, adapters authenticate |
+| `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml` and `pricing.example.yaml`. All of `.bets/` is meant to be committed; secrets never go there |
+| `aikyu-bets open --title ... --hypothesis ... --metric ... --threshold ... --guardrail ... [--tolerance r \| --limit x] --review YYYY-MM-DD --kill ... --p 0.6 [--branch name] [--owner name]` | Creates a bet (status `open`), links the current branch by default |
+| `aikyu-bets list [--status s] [--overdue]` | Table of bets |
+| `aikyu-bets show <id>` | Bet details, effort so far, evidence |
+| `aikyu-bets link <id> --branch b \| --session id` | Adds a branch or a specific session |
+| `aikyu-bets status` | Bet for the current branch, effort so far |
+| `aikyu-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks live |
+| `aikyu-bets record <id> --metric m --value v [--baseline b] --n n --method m [--source s]` | Adds evidence manually or from the skill |
+| `aikyu-bets note <id> "text"` | Adds qualitative feedback |
+| `aikyu-bets review <id> [--no-memo]` | Pulls evidence, evaluates, writes the memo |
+| `aikyu-bets decide <id> keep\|iterate\|kill\|extend --why "..." [--human-hours n] [--by name] [--next] [--review d]` | Records the decision |
+| `aikyu-bets report [--since d] [--owner o] [--format md\|json]` | Track record |
+| `aikyu-bets doctor` | Checks transcripts are readable, pricing covers the models seen, adapters authenticate |
 
 Exit codes: 0 success, 1 user error (message says how to fix), 2 adapter or I/O failure.
 
@@ -447,7 +447,7 @@ Provide JSON Schemas for bet, evidence, decision, policy and config under `bets/
 | M3 | PostHog adapter | Works against a mocked API in tests; `doctor` checks real credentials; flag comparison and before/after both covered |
 | M4 | `report` | Formulas match worked examples in tests (include a Brier score example computed by hand) |
 | M5 | Skill, README, example repo | A fresh user can install, open a bet in conversation, record manual evidence, review and decide, following the README alone |
-| M6 (v1.1) | MCP tools in `hone-mcp` | Same flows available to Claude Desktop |
+| M6 (v1.1) | MCP tools in `aikyu-mcp` | Same flows available to Claude Desktop |
 
 Each milestone is its own PR on a branch, with tests passing in CI (`.github/workflows`). Do not push to `main` and do not publish to npm; Derek reviews and publishes.
 
@@ -460,8 +460,8 @@ Each milestone is its own PR on a branch, with tests passing in CI (`.github/wor
 
 ## 20. Open questions for Derek (build with the defaults)
 
-1. **Name.** Default: "Hone Bets" (`hone-bets`). Alternatives: "Keep or Kill", "Hone for Builders".
-2. **Same repo or separate.** Default: a package inside `derekchoyai/hone`, so it shares the brand, CI and skills folder. Move it out later if it grows its own audience.
+1. **Name.** Default: "AIKyu Bets" (`aikyu-bets`). Alternatives: "Keep or Kill", "AIKyu for Builders".
+2. **Same repo or separate.** Default: a package inside `derekchoyai/aikyu`, so it shares the brand, CI and skills folder. Move it out later if it grows its own audience.
 3. **Love From All's analytics.** Default: assume none yet, dogfood with the manual adapter, and add PostHog when it's installed. Tell the agent what Love From All uses if it's something else.
 4. **AI-Q link.** Default: informative only (section 11). A later spec change could add a "product" domain where calibration feeds Discernment.
 5. **Prediction scale.** Default: a probability from 5% to 95% in 5-point steps. Alternative: five-level confidence words mapped to probabilities.
@@ -475,4 +475,4 @@ Each milestone is its own PR on a branch, with tests passing in CI (`.github/wor
 - PostHog MCP for Claude Code: https://posthog.com/docs/model-context-protocol/claude-code
 - Claude Code cost and usage docs: https://code.claude.com/docs/en/costs
 - CodeBurn (MIT; agent spend by task, project and PR): https://github.com/getagentseal/codeburn (check the current repo location before linking)
-- Hone spec and roadmap in this repo: `spec/aiq.md`, `spec/judgment-dimensions.md`, `spec/roadmap.md`
+- AIKyu spec and roadmap in this repo: `spec/aiq.md`, `spec/judgment-dimensions.md`, `spec/roadmap.md`

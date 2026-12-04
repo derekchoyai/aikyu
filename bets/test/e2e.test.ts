@@ -16,9 +16,9 @@ const home = mkdtempSync(join(tmpdir(), "bets-home-"));
 function run(args: string[], today: string, expect = 0): string {
   const r = spawnSync(process.execPath, [CLI, ...args], {
     cwd: repo, encoding: "utf8",
-    env: { ...process.env, HONE_BETS_TODAY: today, HONE_HOME: home, HONE_BETS_TRANSCRIPTS: join(FIX, "transcripts") },
+    env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "transcripts") },
   });
-  assert.equal(r.status, expect, `hone-bets ${args.join(" ")}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
+  assert.equal(r.status, expect, `aikyu-bets ${args.join(" ")}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
   return r.stdout + r.stderr;
 }
 
@@ -89,7 +89,7 @@ test("full loop through the CLI", () => {
 test("extend once, then a second extension needs --force", () => {
   const r2 = mkdtempSync(join(tmpdir(), "bets-ext-"));
   const go = (args: string[], today: string, expect = 0) => {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r2, encoding: "utf8", env: { ...process.env, HONE_BETS_TODAY: today, HONE_HOME: home, HONE_BETS_TRANSCRIPTS: join(FIX, "none") } });
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r2, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "none") } });
     assert.equal(r.status, expect, r.stdout + r.stderr);
     return r.stdout + r.stderr;
   };

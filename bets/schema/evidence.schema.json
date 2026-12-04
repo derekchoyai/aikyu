@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/derekchoyai/hone/bets/schema/evidence.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/bets/schema/evidence.schema.json",
   "title": "Evidence",
   "description": "One metric reading, or a qualitative note (note set, value null). Aggregates only, never user-level rows.",
   "type": "object",

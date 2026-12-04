@@ -1,4 +1,4 @@
-# Hone in the agentic era — skills, MCP, and benchmarks
+# AIKyu in the agentic era — skills, MCP, and benchmarks
 
 *Spec v0.2 (design). How judgment review works when AI outputs are whole systems — repos,
 multi-file documents, running apps — not paragraphs.*
@@ -12,15 +12,15 @@ multi-file documents, running apps — not paragraphs.*
 
 ---
 
-## The principle: the host does the reading; Hone does the judging protocol
+## The principle: the host does the reading; AIKyu does the judging protocol
 
 When an agent (Claude Code, Cowork, Cursor, a CI runner) produces or holds the work, **it
 already has the full context loaded** — the repo, the documents, the diff. Re-ingesting
 that into a separate review service (RAG, crawlers, parsers) duplicates the hardest
 infrastructure in the industry and leaks the user's work.
 
-Hone inverts it: the review runs **inside the host environment**. The host model reads the
-artifacts and conducts the interview; Hone supplies the three things the host doesn't have:
+AIKyu inverts it: the review runs **inside the host environment**. The host model reads the
+artifacts and conducts the interview; AIKyu supplies the three things the host doesn't have:
 
 1. **The protocol** — rubrics, dimension definitions, interview technique (premortem,
    reference class, consider-the-opposite…), risk-scaled depth, context framing
@@ -58,7 +58,7 @@ Zero infrastructure; pure methodology distribution.
 
 A thin MCP server ([`mcp/`](../mcp/) — built, working) exposing the protocol as tools, so
 any MCP-capable agent can run judgment reviews natively. Judgment metadata lives in one
-local file (`~/.hone/profile.json`); the reviewed work is never stored; nothing leaves the
+local file (`~/.aikyu/profile.json`); the reviewed work is never stored; nothing leaves the
 machine.
 
 | Tool | In | Out |

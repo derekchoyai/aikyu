@@ -1,9 +1,9 @@
-# hone-bets config. Commit this file. Never put secrets here: keys come from environment variables.
+# aikyu-bets config. Commit this file. Never put secrets here: keys come from environment variables.
 version: 1
 owner: "sam"                 # default owner for new bets and decisions
 adapter: manual             # manual (v0.1). posthog is planned for v0.2; until then the skill can use the PostHog MCP.
 repo_paths: []              # other paths this repo has lived at (another machine, a worktree), so their sessions count
 transcripts_dir: null       # default: $CLAUDE_CONFIG_DIR/projects or ~/.claude/projects
-pricing: null               # default: .bets/pricing.yaml, then ~/.hone/bets-pricing.yaml
+pricing: null               # default: .bets/pricing.yaml, then ~/.aikyu/bets-pricing.yaml
 idle_gap_minutes: 5         # gaps longer than this between agent calls don't count as active time
 default_window_days: 21

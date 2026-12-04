@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Hone MCP server (local, open). Computes AI-Q — the human's judgment over
+ * AIKyu MCP server (local, open). Computes AI-Q — the human's judgment over
  * AI-assisted work, across the three Ds (spec/aiq.md): Discernment (can they
  * catch the AI's mistakes — the six dimensions), Delegation (did they brief and
  * steer it well — scored only behind the evidence gate), and Design (longitudinal;
@@ -9,22 +9,22 @@
  * Four thin tools, per spec/agentic-integration.md:
  *   get_protocol   — the judgment-review methodology bundle for the HOST model to run
  *                    (the host already has the work loaded; it does the reading and the
- *                    interview — Hone supplies the protocol). Personalized when a local
+ *                    interview — AIKyu supplies the protocol). Personalized when a local
  *                    profile exists.
  *   score_review   — deterministic AI-Q scoring (never model arithmetic).
  *   record_review  — append judgment METADATA (scores only, never the work) to the local
- *                    profile at ~/.hone/profile.json; returns trend + encouragement.
+ *                    profile at ~/.aikyu/profile.json; returns trend + encouragement.
  *   get_profile    — the longitudinal local profile: averages, weakest dimension, trends,
  *                    and qualitative Design indicators.
  *
  * Judgment metadata stays on this machine; the work itself is never stored anywhere.
- * The hosted Hone MCP adds cross-device sync, cohort benchmarks, and team views on the
+ * The hosted AIKyu MCP adds cross-device sync, cohort benchmarks, and team views on the
  * same tool surface.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { compositeFrom, delegationFrom, aiqFrom, bandFor, RUBRIC_FOCUS, type Domain, type DelegationFacets } from "hone-sdk";
+import { compositeFrom, delegationFrom, aiqFrom, bandFor, RUBRIC_FOCUS, type Domain, type DelegationFacets } from "aikyu-sdk";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -32,8 +32,8 @@ import { randomUUID } from "node:crypto";
 
 // ---------------------------------------------------------------------------
 // Local judgment profile — JUDGMENT METADATA ONLY, never the work.
-// One JSON file on this machine (~/.hone/profile.json; override the dir with
-// HONE_HOME). This is what makes reviews adaptive: record_review appends to it,
+// One JSON file on this machine (~/.aikyu/profile.json; override the dir with
+// AIKYU_HOME). This is what makes reviews adaptive: record_review appends to it,
 // get_protocol personalizes from it. Delete the file to reset.
 // ---------------------------------------------------------------------------
 
@@ -72,12 +72,12 @@ interface ProfileFile {
   entries: ProfileEntry[];
 }
 
-// HONE_HOME overrides the dir; OJF_HOME is honored as a deprecated fallback. The profile
-// used to live in ~/.ojf — read it once if ~/.hone doesn't exist yet, so renaming the
-// project never orphans someone's history.
-const HONE_DIR = process.env.HONE_HOME || process.env.OJF_HOME || join(homedir(), ".hone");
-const PROFILE_PATH = join(HONE_DIR, "profile.json");
-const LEGACY_PROFILE_PATH = join(homedir(), ".ojf", "profile.json");
+// AIKYU_HOME overrides the dir; HONE_HOME and OJF_HOME are honored as deprecated fallbacks.
+// The profile used to live in ~/.hone (and before that ~/.ojf) — read the old one if
+// ~/.aikyu doesn't have a profile yet, so renaming the project never orphans someone's history.
+const AIKYU_DIR = process.env.AIKYU_HOME || process.env.HONE_HOME || process.env.OJF_HOME || join(homedir(), ".aikyu");
+const PROFILE_PATH = join(AIKYU_DIR, "profile.json");
+const LEGACY_PROFILE_PATHS = [join(homedir(), ".hone", "profile.json"), join(homedir(), ".ojf", "profile.json")];
 
 function readProfileFile(path: string): ProfileFile | null {
   try {
@@ -88,16 +88,20 @@ function readProfileFile(path: string): ProfileFile | null {
 }
 
 function loadProfile(): ProfileFile {
-  return (
-    readProfileFile(PROFILE_PATH) ??
-    // One-time migration from the old ~/.ojf location (pre-rename installs).
-    (PROFILE_PATH !== LEGACY_PROFILE_PATH ? readProfileFile(LEGACY_PROFILE_PATH) : null) ??
-    { version: 1, entries: [] }
-  );
+  const own = readProfileFile(PROFILE_PATH);
+  if (own) return own;
+  // One-time migration from an old location (pre-rename installs). Saved to the new path
+  // on the next record_review.
+  for (const legacy of LEGACY_PROFILE_PATHS) {
+    if (legacy === PROFILE_PATH) continue;
+    const p = readProfileFile(legacy);
+    if (p) return p;
+  }
+  return { version: 1, entries: [] };
 }
 
 function saveProfile(p: ProfileFile): void {
-  mkdirSync(HONE_DIR, { recursive: true });
+  mkdirSync(AIKYU_DIR, { recursive: true });
   writeFileSync(PROFILE_PATH, JSON.stringify(p, null, 2));
 }
 
@@ -150,7 +154,7 @@ function computeStats(entries: ProfileEntry[]): ProfileStats | null {
 }
 
 // Scaffolding fades as expertise grows (expertise-reversal effect) — same
-// thresholds the Hone app uses.
+// thresholds the AIKyu app uses.
 function scaffoldingFor(reviewCount: number): string {
   if (reviewCount <= 2)
     return "This user is new — explain reasoning in coaching fully, define terms, keep questions direct.";
@@ -303,7 +307,7 @@ const VALID_DOMAINS = ["coding", "writing", "research", "product", "strategy", "
 // Server
 // ---------------------------------------------------------------------------
 
-const server = new McpServer({ name: "hone", version: "0.3.0" });
+const server = new McpServer({ name: "aikyu", version: "0.4.0" });
 
 server.tool(
   "get_protocol",
@@ -363,7 +367,7 @@ server.tool(
       ...(riskLevel === "high" ? { ensemble: ENSEMBLE_NOTE } : {}),
       reportStructure: REPORT_STRUCTURE,
       ...(personalization ? { personalization } : {}),
-      privacy: "Judgment metadata only (scores, never the work), stored locally in ~/.hone/profile.json via record_review. The work itself never leaves the session.",
+      privacy: "Judgment metadata only (scores, never the work), stored locally in ~/.aikyu/profile.json via record_review. The work itself never leaves the session.",
     };
     return { content: [{ type: "text", text: JSON.stringify(protocol, null, 2) }] };
   }
@@ -469,7 +473,7 @@ server.tool(
 
 server.tool(
   "record_review",
-  "Save a completed judgment review to the user's LOCAL profile (~/.hone/profile.json) — judgment METADATA ONLY (scores, domain, a short subject label), never the work itself. Pass the six Discernment dimensions, plus the three Delegation facets when assessed; a think-first delegation read passes just the facets. All sub-scores and the AI-Q composite are recomputed server-side (passed composites are ignored — anti-gaming). Future get_protocol calls personalize from this history. Returns the updated trend and an encouragement read. Tell the user you're saving scores only, and skip this call if they decline.",
+  "Save a completed judgment review to the user's LOCAL profile (~/.aikyu/profile.json) — judgment METADATA ONLY (scores, domain, a short subject label), never the work itself. Pass the six Discernment dimensions, plus the three Delegation facets when assessed; a think-first delegation read passes just the facets. All sub-scores and the AI-Q composite are recomputed server-side (passed composites are ignored — anti-gaming). Future get_protocol calls personalize from this history. Returns the updated trend and an encouragement read. Tell the user you're saving scores only, and skip this call if they decline.",
   {
     domain: z.enum(VALID_DOMAINS).describe("The kind of work that was reviewed."),
     context: z.enum(["work", "life", "student", "kid"]).default("work"),
@@ -563,13 +567,13 @@ function designIndicators(entries: ProfileEntry[], stats: ProfileStats) {
   }
   return {
     ...indicators,
-    note: "Workflow Design (D3) is read from patterns over time, never scored from one review. A numeric Design score needs cross-user baselines — hosted Hone (roadmap).",
+    note: "Workflow Design (D3) is read from patterns over time, never scored from one review. A numeric Design score needs cross-user baselines — hosted AIKyu (roadmap).",
   };
 }
 
 server.tool(
   "get_profile",
-  "The user's longitudinal AI-Q profile from this machine's local history (~/.hone/profile.json): review count, per-dimension Discernment averages, weakest/strongest dimension, composite and calibration trends, Delegation stats when assessed, qualitative Design indicators, and recent reviews. Use it to answer 'how is my judgment developing?' or to ground coaching in their actual history. Contains judgment metadata only — never any reviewed work.",
+  "The user's longitudinal AI-Q profile from this machine's local history (~/.aikyu/profile.json): review count, per-dimension Discernment averages, weakest/strongest dimension, composite and calibration trends, Delegation stats when assessed, qualitative Design indicators, and recent reviews. Use it to answer 'how is my judgment developing?' or to ground coaching in their actual history. Contains judgment metadata only — never any reviewed work.",
   {},
   async () => {
     const entries = loadProfile().entries;
@@ -597,7 +601,7 @@ server.tool(
       })),
       where: PROFILE_PATH,
       reset: "Delete the file to clear the profile.",
-      upgrade: "Cohort benchmarks, a numeric Design score, cross-device sync, and team views need many profiles — that's the hosted Hone MCP.",
+      upgrade: "Cohort benchmarks, a numeric Design score, cross-device sync, and team views need many profiles — that's the hosted AIKyu MCP.",
     };
     return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
   }
@@ -606,5 +610,5 @@ server.tool(
 const transport = new StdioServerTransport();
 await server.connect(transport);
 console.error(
-  `Hone MCP server running (stdio). Computes AI-Q across the three Ds. Tools: get_protocol, score_review, record_review, get_profile. Judgment metadata stays local (${PROFILE_PATH}); the work is never stored.`
+  `AIKyu MCP server running (stdio). Computes AI-Q across the three Ds. Tools: get_protocol, score_review, record_review, get_profile. Judgment metadata stays local (${PROFILE_PATH}); the work is never stored.`
 );

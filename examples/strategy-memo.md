@@ -74,5 +74,5 @@ the author never tested.
 
 ---
 
-**The point:** same model output, same memo. The difference Hone measures is entirely in the
+**The point:** same model output, same memo. The difference AIKyu measures is entirely in the
 human's grasp of the load-bearing assumption.

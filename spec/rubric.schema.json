@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/derekchoyai/hone/spec/rubric.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/spec/rubric.schema.json",
   "title": "AI-Q Domain Rubric",
   "description": "A per-domain review rubric. Authored in YAML, validated against this schema.",
   "type": "object",

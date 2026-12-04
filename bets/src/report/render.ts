@@ -54,6 +54,6 @@ export function renderReport(r: Report): string {
     ["Decisions that matched the recommendation", pct(r.decision_agreement.share), `${r.decision_agreement.decisions} decision(s)`],
   ]));
   out.push("", "High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.");
-  out.push("", "Calibration is informative only. It does not change any Hone AI-Q score.");
+  out.push("", "Calibration is informative only. It does not change any AIKyu AI-Q score.");
   return out.join("\n") + "\n";
 }

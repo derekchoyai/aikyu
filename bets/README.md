@@ -1,6 +1,6 @@
 <div align="center">
 
-# Hone Bets
+# AIKyu Bets
 
 **Building is cheap now. Deciding what stays is the job.**
 
@@ -27,7 +27,7 @@ tested ideas improved the metric they were designed to improve
 the share is lower. If two out of three ideas don't work, the skill that matters is not building
 faster. It's being honest, early and cheaply, about which ones worked.
 
-Hone Bets encodes one split of responsibilities:
+AIKyu Bets encodes one split of responsibilities:
 
 - **People set the rules of the bet**: what counts as working, what must not get worse, what
   must never be tested, and when to pull the plug. Written down *before* the results exist.
@@ -45,7 +45,7 @@ your bets hit, whether your 75% means 75%, and what each feature you kept really
 This reads the Claude Code transcripts already on your machine. No setup.
 
 ```text
-$ hone-bets spend
+$ aikyu-bets spend
 
 Agent spend, last 30 days, this repo (API-equivalent)
 
@@ -93,7 +93,7 @@ Bets:  Recorded: group-gifts → kill. Differs from the recommendation (iterate)
 And the track record (this is [`examples/demo`](examples/demo), a made-up product):
 
 ```text
-$ hone-bets report
+$ aikyu-bets report
 
 | Measure                                              | Value   | Based on |
 |------------------------------------------------------|---------|----------|
@@ -118,26 +118,26 @@ That's normal, and it's exactly what's worth knowing.
 > v0.1 is not on npm yet. Until it is, install from source.
 
 ```bash
-git clone https://github.com/derekchoyai/hone && cd hone/bets && npm install && npm run build && npm link
+git clone https://github.com/derekchoyai/aikyu && cd aikyu/bets && npm install && npm run build && npm link
 ```
 
 Then add the skill to Claude Code as a plugin:
 
 ```text
-/plugin marketplace add derekchoyai/hone
-/plugin install hone-bets@hone
+/plugin marketplace add derekchoyai/aikyu
+/plugin install aikyu-bets@aikyu
 ```
 
 In your product repo:
 
 ```bash
-hone-bets init
+aikyu-bets init
 ```
 
 Edit `.bets/policy.yaml` (what must never be tested), check the prices in `.bets/pricing.yaml`,
 commit `.bets/`, and say *"open a bet for &lt;the thing you're about to build&gt;"* in Claude Code.
 
-No analytics yet? That's fine: record readings by hand (`hone-bets record`). Using PostHog?
+No analytics yet? That's fine: record readings by hand (`aikyu-bets record`). Using PostHog?
 Install the [PostHog MCP](https://posthog.com/docs/model-context-protocol/claude-code) and the
 skill will run the queries and record the results for you.
 
@@ -145,18 +145,18 @@ skill will run the queries and record the results for you.
 
 | Command | Does |
 |---|---|
-| `hone-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
-| `hone-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
-| `hone-bets open --title … --hypothesis … --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch |
-| `hone-bets status` | The bet on this branch, and its effort so far |
-| `hone-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
-| `hone-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks it live; the window starts |
-| `hone-bets record <id> --metric m --value v --n n --method m [--baseline b]` | Adds a reading |
-| `hone-bets note <id> "text"` | Adds qualitative feedback (never changes the outcome) |
-| `hone-bets review <id> [--memo-file f] [--json]` | Evaluates, recommends, writes `.bets/reviews/<id>-<date>.md` |
-| `hone-bets decide <id> keep\|iterate\|kill\|extend --why "…"` | Records a person's decision |
-| `hone-bets report [--since d] [--owner o] [--format md\|json]` | Track record |
-| `hone-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
+| `aikyu-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
+| `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
+| `aikyu-bets open --title … --hypothesis … --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch |
+| `aikyu-bets status` | The bet on this branch, and its effort so far |
+| `aikyu-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
+| `aikyu-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks it live; the window starts |
+| `aikyu-bets record <id> --metric m --value v --n n --method m [--baseline b]` | Adds a reading |
+| `aikyu-bets note <id> "text"` | Adds qualitative feedback (never changes the outcome) |
+| `aikyu-bets review <id> [--memo-file f] [--json]` | Evaluates, recommends, writes `.bets/reviews/<id>-<date>.md` |
+| `aikyu-bets decide <id> keep\|iterate\|kill\|extend --why "…"` | Records a person's decision |
+| `aikyu-bets report [--since d] [--owner o] [--format md\|json]` | Track record |
+| `aikyu-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
 
 Exit codes: 0 success, 1 user error (the message says how to fix it), 2 I/O failure.
 
@@ -226,18 +226,18 @@ you really are. That's the number to watch.
 |---|---|
 | **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. |
 | **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, and `events.jsonl`, an append-only log of every action and who took it. |
-| **Stores on your machine** | `~/.hone/bets-cache/`: per-transcript call summaries, so repeated runs are fast. Delete it any time. |
+| **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast. Delete it any time. |
 | **Network** | None. v0.1 makes no network calls at all. |
-| **Secrets** | Never in `.bets/`. `hone-bets doctor` warns if anything there looks like a key. |
+| **Secrets** | Never in `.bets/`. `aikyu-bets doctor` warns if anything there looks like a key. |
 
 ## What this is not
 
 - Not an analytics or experimentation platform. Use PostHog, GrowthBook, Statsig or Amplitude
-  for that. Hone Bets sits on top: it holds the *bet*, the *cost* and the *decision*, and reads
+  for that. AIKyu Bets sits on top: it holds the *bet*, the *cost* and the *decision*, and reads
   results from whatever you already use.
 - Not an autopilot. It never flips flags, deploys or removes code.
 - Not a stats engine. Most products don't have the traffic for a clean A/B test on every
-  feature. Hone Bets says "inconclusive" instead of pretending, and it still records your
+  feature. AIKyu Bets says "inconclusive" instead of pretending, and it still records your
   prediction and decision, which is the part that sharpens judgment.
 
 ## Limits, honestly
@@ -247,22 +247,22 @@ you really are. That's the number to watch.
 - **Low traffic means many inconclusive bets.** Lower `min_sample` knowingly, use longer
   windows, or make bigger bets that would show up.
 - **The transcript format isn't a public contract.** It was checked on 2026-12-03. If Claude
-  Code changes it, `hone-bets doctor` is the first place it will show.
+  Code changes it, `aikyu-bets doctor` is the first place it will show.
 - **Effort is Claude Code only**, on linked branches. Your own time is self-reported at decision.
 
 ## Roadmap
 
 - v0.2: direct PostHog adapter (HogQL through the query API, flag comparison and before/after,
-  rate-limit aware); `bets_*` tools in [Hone's MCP server](../mcp) for Claude Desktop.
+  rate-limit aware); `bets_*` tools in [AIKyu's MCP server](../mcp) for Claude Desktop.
 - Later: effort sources for other agents (the `EffortSource` interface is there), and a GitHub
   Action that comments the bet and its running cost on a feature's pull request.
 
 Team dashboards and cross-repo benchmarks are out of scope. Single-repo memory is open; anything
 aggregate belongs elsewhere.
 
-## Relationship to Hone
+## Relationship to AIKyu
 
-[Hone](../) measures whether a person can stand behind AI-assisted work. Hone Bets applies the
+[AIKyu](../) measures whether a person can stand behind AI-assisted work. AIKyu Bets applies the
 same idea to what gets built: whether a builder's product calls hold up against reality.
 Calibration here is informative only and does not change an AI-Q score.
 

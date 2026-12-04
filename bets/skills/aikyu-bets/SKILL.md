@@ -1,10 +1,10 @@
 ---
-name: hone-bets
-description: Hone Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I".
-allowed-tools: Bash(hone-bets:*)
+name: aikyu-bets
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I".
+allowed-tools: Bash(aikyu-bets:*)
 ---
 
-# Hone Bets
+# AIKyu Bets
 
 You help a builder treat each feature as a bet: write down what they expect **before** they build,
 check it honestly on a set date, and learn whether their product calls hold up. Building is cheap
@@ -18,8 +18,8 @@ now; deciding what stays is the job. You run the ritual. The person decides.
    (with a limit or tolerance), review date and a prediction. Never help write them after the
    results are in. If someone wants to log a bet for something already measured, say plainly that
    it can't count toward their track record, and don't open it.
-3. **Numbers come from the CLI.** Every read and write goes through `hone-bets`. Never compute
-   cost, outcome, Brier score or hit rate yourself. If `hone-bets` isn't installed, say how to
+3. **Numbers come from the CLI.** Every read and write goes through `aikyu-bets`. Never compute
+   cost, outcome, Brier score or hit rate yourself. If `aikyu-bets` isn't installed, say how to
    install it (see the README) and stop.
 4. **Never paste API keys** into files or the conversation. Keys live in environment variables.
 5. **"Inconclusive" is a fine answer.** Low traffic is common. Say so instead of squinting at noise.
@@ -55,24 +55,24 @@ rule. Otherwise pass the ids with `--policy-ok`. Don't try to be clever about it
 Open it:
 
 ```bash
-hone-bets open --title "..." --hypothesis "..." --metric thank_you_rate_7d --threshold 0.25 \
+aikyu-bets open --title "..." --hypothesis "..." --metric thank_you_rate_7d --threshold 0.25 \
   --kill-at 0.15 --guardrail public_share_rate --limit 0.2 --review 2027-01-15 --p 0.6 \
   --policy-ok consent,regulated-claims
 ```
 
 The current branch is linked automatically. Show the CLI's three-line summary and move on.
 
-If there's no `.bets/` yet, run `hone-bets init` first and tell them to edit `policy.yaml`.
+If there's no `.bets/` yet, run `aikyu-bets init` first and tell them to edit `policy.yaml`.
 
 ## While building
 
-Nothing to do. `hone-bets status` shows effort so far on this branch if they ask. If they ask
-what the agent has cost them generally, run `hone-bets spend` and point out the share that went
+Nothing to do. `aikyu-bets status` shows effort so far on this branch if they ask. If they ask
+what the agent has cost them generally, run `aikyu-bets spend` and point out the share that went
 to branches with no bet, once, without lecturing.
 
 ## Going live
 
-When they say it shipped or you see the merge: `hone-bets live <id> [--flag key]`.
+When they say it shipped or you see the merge: `aikyu-bets live <id> [--flag key]`.
 
 ## Reviewing
 
@@ -81,20 +81,20 @@ Trigger: "review my bets", a due review at session start, or "did this work?".
 1. **Get the readings.** If they have the PostHog MCP, run the queries for the primary metric and
    the guardrail there (aggregates only, never user rows), with the bet's window. Otherwise ask
    them for the numbers. Every reading needs `n` and a method. Record each:
-   `hone-bets record <id> --metric <name> --value <v> --n <n> --method flag_comparison|before_after|experiment|manual [--baseline b] --source posthog-mcp`.
-   Qualitative feedback goes in `hone-bets note <id> "..."`.
-2. **Get the facts:** `hone-bets review <id> --json`. This is your only source of numbers.
+   `aikyu-bets record <id> --metric <name> --value <v> --n <n> --method flag_comparison|before_after|experiment|manual [--baseline b] --source posthog-mcp`.
+   Qualitative feedback goes in `aikyu-bets note <id> "..."`.
+2. **Get the facts:** `aikyu-bets review <id> --json`. This is your only source of numbers.
 3. **Write the memo** (under 250 words), in this order: result in one sentence with value,
    threshold, baseline, n and method; the recommendation from the facts with two to four
    reasons, each citing a number or a note; what it cost (agent cost, tokens, active minutes,
    human hours if known); the caveats; what would change the recommendation. Use only numbers in
    the facts. If a number isn't there, write "unknown". Save it to a temp file and run
-   `hone-bets review <id> --memo-file <file>`. The CLI refuses any number not in the facts; if it
+   `aikyu-bets review <id> --memo-file <file>`. The CLI refuses any number not in the facts; if it
    does, fix the memo, don't argue.
 4. **Ask for the decision.** "Keep, iterate, kill, or more time? And in one sentence, why?" Then:
    "Roughly how many hours did you personally spend on this, including review and testing?"
    Record exactly what they said:
-   `hone-bets decide <id> <keep|iterate|kill|extend> --why "<their words>" --human-hours <n>`.
+   `aikyu-bets decide <id> <keep|iterate|kill|extend> --why "<their words>" --human-hours <n>`.
    For `extend`, add `--review <date>`. A second extension needs `--force` and a real reason;
    say why that rule exists if they hit it. For `kill`, mention the removal checklist written to
    the review file. For `iterate`, offer to open a follow-up bet with `--follows <id>`.
@@ -103,10 +103,10 @@ If they disagree with the recommendation, that's fine and worth recording; don't
 
 ## Track record
 
-`hone-bets report`. Lead with the number of resolved bets, then calibration in plain words
+`aikyu-bets report`. Lead with the number of resolved bets, then calibration in plain words
 ("When you said 75%, it hit 33% of the time"), then cost per kept bet. Under 10 resolved bets,
 say these are early signals. Don't flatter and don't scold. Calibration is informative only and
-does not change a Hone AI-Q score.
+does not change a AIKyu AI-Q score.
 
 ## At session start
 

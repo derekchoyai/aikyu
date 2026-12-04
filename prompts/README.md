@@ -18,7 +18,7 @@ it, or run a review without writing code. (The prompts score Discernment — the
 
 **The one rule:** answer the interview questions yourself, *before* asking the AI to
 answer them for you. The moment the AI answers them, you've recreated the exact problem
-Hone measures.
+AIKyu measures.
 
 > Other domains (product, strategy) use the same structure with the matching
 > [rubric](../rubrics/). Contributions of domain prompts welcome — see

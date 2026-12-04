@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/derekchoyai/hone/bets/schema/policy.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/bets/schema/policy.schema.json",
   "title": "Policy",
   "description": ".bets/policy.yaml: what people decided must never be tested.",
   "type": "object",

@@ -77,7 +77,7 @@ export function evaluate(bet: Bet, policy: Pick<Policy, "min_sample">, on: strin
   const done = (outcome: Outcome): Evaluation => ({ outcome, reasons, caveats, kill_rule_met: outcome !== "inconclusive" && killMet, inputs });
 
   // 1. Inconclusive: not live, window not over, evidence missing, or sample too small.
-  if (!bet.live_at) reasons.push("The bet has not gone live (run `hone-bets live`).");
+  if (!bet.live_at) reasons.push("The bet has not gone live (run `aikyu-bets live`).");
   else if (windowEnds && on < windowEnds) reasons.push(`The measurement window has not ended (ends ${windowEnds}).`);
   if (!pe || pe.value == null) reasons.push(`No reading for the primary metric ${pm.name}.`);
   else if (pe.n == null || pe.n < policy.min_sample) reasons.push(`Primary metric sample n=${pe.n ?? "unknown"} is below the minimum of ${policy.min_sample}.`);

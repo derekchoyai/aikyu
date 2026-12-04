@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/derekchoyai/hone/spec/score.schema.json",
+  "$id": "https://github.com/derekchoyai/aikyu/spec/score.schema.json",
   "title": "AI-Q Score",
-  "description": "The output of a Hone judgment review: the human's AI-Q over a piece of AI-assisted work. 'dimensions' are the six Discernment (D1) dimensions; 'delegation' (D2) is present only when the evidence gate was met; Design (D3) is never a per-review number (see aiq.md). 'composite' is the renormalized AI-Q — equal to the discernment sub-score when no other D is assessed (v0.1 compatible).",
+  "description": "The output of a AIKyu judgment review: the human's AI-Q over a piece of AI-assisted work. 'dimensions' are the six Discernment (D1) dimensions; 'delegation' (D2) is present only when the evidence gate was met; Design (D3) is never a per-review number (see aiq.md). 'composite' is the renormalized AI-Q — equal to the discernment sub-score when no other D is assessed (v0.1 compatible).",
   "type": "object",
   "required": ["aiqVersion", "dimensions", "composite", "band"],
   "properties": {

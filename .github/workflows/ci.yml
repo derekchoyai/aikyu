@@ -49,7 +49,7 @@ jobs:
             '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"score_review","arguments":{"understanding":4,"verification":3,"assumptionAwareness":3,"riskRecognition":3,"confidenceCalibration":4,"accountability":3}}}' \
             '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"score_review","arguments":{"understanding":4,"verification":3,"assumptionAwareness":3,"riskRecognition":3,"confidenceCalibration":4,"accountability":3,"briefQuality":4,"taskSelection":4,"iterationControl":3}}}' \
             '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"score_review","arguments":{"understanding":4,"briefQuality":4}}}' \
-            | HONE_HOME=$(mktemp -d) node dist/index.js | node -e '
+            | AIKYU_HOME=$(mktemp -d) node dist/index.js | node -e '
               let buf = "";
               process.stdin.on("data", d => buf += d);
               process.stdin.on("end", () => {
@@ -78,7 +78,7 @@ jobs:
       - name: Profile roundtrip smoke test
         working-directory: mcp
         run: |
-          export HONE_HOME=$(mktemp -d)
+          export AIKYU_HOME=$(mktemp -d)
           REC='{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"record_review","arguments":{"domain":"strategy","understanding":4,"verification":%d,"assumptionAwareness":3,"riskRecognition":3,"confidenceCalibration":3,"accountability":4,"statedConfidence":80,"topGap":"Took the churn number on faith","subject":"Pricing memo %d"}}}'
           printf '%s\n%s\n%s\n%s\n' \
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
@@ -102,7 +102,7 @@ jobs:
                 if (!per || !per.adaptiveFocus.includes("reference-class")) {
                   console.error("protocol not personalized:", per); process.exit(1);
                 }
-                const entry = require("fs").readFileSync(process.env.HONE_HOME + "/profile.json", "utf8");
+                const entry = require("fs").readFileSync(process.env.AIKYU_HOME + "/profile.json", "utf8");
                 if (entry.includes("work map") || JSON.parse(entry).entries.some(e => "work" in e)) {
                   console.error("profile stored more than metadata"); process.exit(1);
                 }
@@ -111,7 +111,7 @@ jobs:
             '
 
   bets:
-    name: Hone Bets — typecheck, unit + end-to-end tests
+    name: AIKyu Bets — typecheck, unit + end-to-end tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

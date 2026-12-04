@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * judgment-review — an interactive Hone judgment review in your terminal.
+ * judgment-review — an interactive AIKyu judgment review in your terminal.
  *
  * Usage:
  *   node judgment-review.mjs <file>            # review a file
@@ -84,7 +84,7 @@ const rl = createInterface({ input: stdin, output: stdout });
 const c = { dim: (s) => `\x1b[2m${s}\x1b[0m`, b: (s) => `\x1b[1m${s}\x1b[0m`, cy: (s) => `\x1b[36m${s}\x1b[0m` };
 
 try {
-  console.log(c.dim(`\nHone judgment review · provider=${provider} · mode=${mode}\n`));
+  console.log(c.dim(`\nAIKyu judgment review · provider=${provider} · mode=${mode}\n`));
   console.log(c.dim("Analyzing the work…"));
   const a = await analyzeWork({ work, domain, mode, model });
   console.log(`\nDomain: ${c.b(a.domain)}  Risk: ${c.b(a.riskLevel)}  ${c.dim(a.riskRationale)}`);

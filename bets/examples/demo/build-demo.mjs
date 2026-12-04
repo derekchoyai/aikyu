@@ -59,11 +59,15 @@ const bets = [
     "2026-10-20", null, "2026-12-20", [], null],
 ];
 
+const AI = { "bulk-send": 0.55, "ai-message-draft": 0.45, confetti: 0.25, "group-gifts": 0.2, reminders: 0.5, "dark-mode": 0.25, "slack-share": 0.4, "video-cards": 0.45 };
+
 for (const [id, title, hyp, metric, threshold, kill, guard, limit, p, opened, live, review, readings, decision, why, cost, minutes, sessions, gdir] of bets) {
   cli(opened, "open", "--id", id, "--title", title, "--hypothesis", hyp, "--metric", metric, "--threshold", String(threshold), "--kill-at", String(kill),
     "--guardrail", guard, "--limit", String(limit), "--guardrail-direction", gdir ?? "decrease", "--review", review, "--p", String(p), "--branch", `feat/${id}`, ...ok,
     "--kind", metric.includes("_per_") ? "mean" : threshold >= 1 ? "count" : "rate",
     "--guardrail-kind", limit >= 1 ? "mean" : "rate");
+  // Synthetic blind AI forecast, sealed before launch.
+  cli(opened, "ai-predict", id, "--p", String(AI[id]), "--model", "claude-opus-5-5", "--why", "Synthetic demo forecast.");
   if (cost) effort(id, cost, minutes, sessions);
   if (!live) continue;
   cli(live, "live", id, "--date", live, "--flag", id);

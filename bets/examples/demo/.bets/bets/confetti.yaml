@@ -19,6 +19,11 @@ window_days: 21
 review_date: 2026-09-07
 kill_rule: Remove if reply_rate_7d is below 0.12 after 21 days with n >= 100.
 prediction: 0.6
+ai_prediction:
+  p: 0.25
+  model: claude-opus-5-5
+  rationale: Synthetic demo forecast.
+  at: 2026-08-10T12:00:00.000Z
 links:
   branches:
     - feat/confetti

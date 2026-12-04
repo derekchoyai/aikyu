@@ -60,7 +60,26 @@ aikyu-bets open --title "..." --hypothesis "..." --metric thank_you_rate_7d --th
   --policy-ok consent,regulated-claims
 ```
 
-The current branch is linked automatically. Show the CLI's three-line summary and move on.
+The current branch is linked automatically. Show the CLI's three-line summary.
+
+### The blind AI forecast (offer it; it's what makes the track record interesting)
+
+Right after opening, an AI makes its own forecast **without seeing theirs**. At review, both are
+scored. Over time the report answers "are you better than the model at calling what users want?"
+
+You have heard their number, so you can't make this forecast yourself. Ever. Instead:
+
+1. Run `aikyu-bets brief <id>`. It prints only what a forecaster may see (never their number).
+2. Start a subagent with your agent tool. Its whole prompt is the brief, plus: "You are an
+   independent forecaster. Don't read .bets/ or any other file, and don't ask questions. Think
+   about the base rate for ideas like this, then the specifics. Run the `record_with` command
+   with your probability, your model id and one sentence of reasoning. Reply only with the word
+   sealed." The subagent records it itself, so the number never appears in this conversation.
+3. Tell them, in one line: "I've also sealed a forecast from an AI that didn't see your number.
+   You'll both be scored at review." Never reveal or hint at the number before the review.
+
+If you can't start a subagent, skip this step and say why in a sentence. It must happen before
+`aikyu-bets live`; the CLI refuses it afterwards.
 
 If there's no `.bets/` yet, run `aikyu-bets init` first and tell them to edit `policy.yaml`.
 
@@ -84,6 +103,8 @@ Trigger: "review my bets", a due review at session start, or "did this work?".
    `aikyu-bets record <id> --metric <name> --value <v> --n <n> --method flag_comparison|before_after|experiment|manual [--baseline b] --source posthog-mcp`.
    Qualitative feedback goes in `aikyu-bets note <id> "..."`.
 2. **Get the facts:** `aikyu-bets review <id> --json`. This is your only source of numbers.
+   If `ai_prediction` has a value, this is the reveal: put both forecasts side by side in one
+   line ("You said 60%, the AI said 35%; it hit"). No gloating either way.
 3. **Write the memo** (under 250 words), in this order: result in one sentence with value,
    threshold, baseline, n and method; the recommendation from the facts with two to four
    reasons, each citing a number or a note; what it cost (agent cost, tokens, active minutes,
@@ -104,7 +125,8 @@ If they disagree with the recommendation, that's fine and worth recording; don't
 ## Track record
 
 `aikyu-bets report`. Lead with the number of resolved bets, then calibration in plain words
-("When you said 75%, it hit 33% of the time"), then cost per kept bet. Under 10 resolved bets,
+("When you said 75%, it hit 33% of the time"), then you vs the AI if there are paired bets,
+then cost per kept bet. Under 10 resolved bets,
 say these are early signals. Don't flatter and don't scold. Calibration is informative only and
 does not change a AIKyu AI-Q score.
 

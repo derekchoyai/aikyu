@@ -19,6 +19,7 @@ file records where v0.1 differs from it and why, so the reasons survive.
 | 10 | — | 95% Wilson interval for rate metrics, as a caveat | With n near 100, a "hit" one point over the threshold is noise. The outcome rule stays as specified; the caveat makes the uncertainty visible. |
 | 11 | — | `effort_from` override, `--follows` | Opening a bet for work already under way shouldn't drop its first sessions; iterate decisions should link to the next attempt. |
 | 12 | Skill at `skills/claude-bets/` | Skill packaged as a Claude Code plugin at `bets/` (skill + SessionStart hook), with a marketplace entry at the repo root | One-command install. The package is self-contained so it can move to its own repo with `git subtree split`. |
+| 14 | — | Blind AI forecast (`brief`, `ai-predict`, "You vs the AI" in the report) | Applies the AI-Q idea to product calls: is the builder better than the model at predicting users? Order matters: the human commits first (no anchoring of the human), the forecast comes from a subagent that only sees `brief` (no anchoring of the AI), and it must be sealed before `live` (a forecast, not hindsight). Revealed only by a due review. |
 | 13 | Decisions can be changed | Decisions are final; `extend` is the only re-open | A track record you can edit isn't a track record. Change of mind = a new, linked bet. |
 
 ## The SessionStart hook

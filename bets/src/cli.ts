@@ -190,6 +190,7 @@ async function cmdOpen(args: Args): Promise<void> {
     window_days: window, review_date: review,
     kill_rule: values.kill ?? `Remove if ${metric} is ${killDir} ${killAt} after ${window} days with n >= ${policy.min_sample}.`,
     prediction: p,
+    ai_prediction: null,
     links: { branches, sessions: [], flag: null, experiment: null, follows: values.follows ?? null },
     effort_from: values["effort-from"] ? `${date(values["effort-from"], "effort-from")}T00:00:00.000Z` : at,
     live_at: null, policy_confirmations: pol.confirmations, sensitive_areas: sensitiveMatches(policy, title, values.description, hypothesis),
@@ -231,10 +232,11 @@ async function cmdShow(args: Args): Promise<void> {
   const store = Store.open();
   const bet = store.bet(need(positionals[0], "Usage: aikyu-bets show <id>"));
   const t = values["no-refresh"] ? totals(bet.effort.sessions) : await refreshEffort(store, bet);
-  if (values.json) { console.log(JSON.stringify({ ...bet, effort_totals: t }, null, 2)); return; }
+  if (values.json) { console.log(JSON.stringify({ ...bet, ai_prediction: aiView(bet), effort_totals: t }, null, 2)); return; }
   const pm = bet.primary_metric, g = bet.guardrail;
   console.log(`${bet.title}  [${bet.id}]  ${bet.status}${overdue(bet, todayStr()) ? " (overdue)" : ""}
 Owner ${bet.owner} · opened ${bet.created_at.slice(0, 10)} · live ${bet.live_at ?? "not yet"} · review ${bet.review_date} · prediction ${pct(bet.prediction)}
+AI prediction: ${!bet.ai_prediction ? "none" : aiRevealed(bet) ? `${pct(bet.ai_prediction.p)} (${bet.ai_prediction.model})` : `sealed until review (${bet.ai_prediction.model})`}
 
 Hypothesis: ${bet.hypothesis.trim()}
 Decides it: ${pm.name} (${pm.kind}) ${pm.direction === "increase" ? ">=" : "<="} ${pm.threshold} within ${bet.window_days} days
@@ -349,7 +351,8 @@ async function cmdReview(args: Args): Promise<void> {
   const ev = evaluate(bet, policy, today);
   const rec = recommend(bet, ev, policy);
   const facts = {
-    bet: bet.id, outcome: ev.outcome, recommendation: rec.value, prediction: bet.prediction, review_date: bet.review_date, window_days: bet.window_days,
+    bet: bet.id, outcome: ev.outcome, recommendation: rec.value, prediction: bet.prediction,
+    ai_prediction: !bet.ai_prediction ? null : rec.value === null ? "sealed until review" : { p: bet.ai_prediction.p, model: bet.ai_prediction.model, rationale: bet.ai_prediction.rationale }, review_date: bet.review_date, window_days: bet.window_days,
     inputs: ev.inputs, reasons: ev.reasons, caveats: ev.caveats, kill_rule: bet.kill_rule, kill_rule_met: ev.kill_rule_met,
     effort: { cost_usd: effort.cost_usd, total_tokens: effort.total_tokens, output_tokens: effort.output_tokens, active_minutes: effort.active_minutes, sessions: effort.sessions, unpriced_models: effort.unpriced_models },
     notes: bet.evidence.filter((e) => e.note !== undefined).map((e) => e.note),
@@ -369,7 +372,7 @@ async function cmdReview(args: Args): Promise<void> {
   const file = `${bet.id}-${today}.md`;
   const front = YAML.stringify({ ...facts, generated_by: `aikyu-bets ${VERSION}`, memo_source: values["memo-file"] ? "skill (numbers checked)" : "template" }, { lineWidth: 100 });
   const sensitive = bet.sensitive_areas.length ? `\n> Sensitive area(s): ${bet.sensitive_areas.join(", ")}. Check who is affected before deciding.\n` : "";
-  const content = `---\n${front}---\n\n# Review: ${bet.title}\n\nPrediction at open: ${pct(bet.prediction)}. Outcome: **${ev.outcome}**. Recommendation: **${rec.value ?? "wait"}**.\n${sensitive}\n${memo}\n\n_${EFFORT_CAVEAT}_\n\n## Decision\n\nPending. A person records it with \`aikyu-bets decide ${bet.id} keep|iterate|kill|extend --why "..."\`. The tool never decides.\n`;
+  const content = `---\n${front}---\n\n# Review: ${bet.title}\n\nPrediction at open: ${pct(bet.prediction)}${bet.ai_prediction && rec.value !== null ? ` (blind AI forecast, ${bet.ai_prediction.model}: ${pct(bet.ai_prediction.p)})` : ""}. Outcome: **${ev.outcome}**. Recommendation: **${rec.value ?? "wait"}**.\n${sensitive}\n${memo}\n\n_${EFFORT_CAVEAT}_\n\n## Decision\n\nPending. A person records it with \`aikyu-bets decide ${bet.id} keep|iterate|kill|extend --why "..."\`. The tool never decides.\n`;
   const path = store.writeReview(file, content);
   bet.reviews.push({ at: nowIso(), due: bet.review_date, outcome: ev.outcome, reasons: ev.reasons, recommendation: rec.value, recommendation_reasons: rec.reasons, file: relative(store.root, path) });
   if (bet.live_at) bet.status = "in_review";
@@ -437,6 +440,53 @@ function appendTo(path: string, text: string): void {
   } catch (e) {
     throw new IOError(`Could not update ${path}: ${(e as Error).message}`);
   }
+}
+
+/** The AI's forecast stays out of view until the first review, so it can't color the build. */
+function aiView(bet: Bet): Bet["ai_prediction"] | "sealed until review" {
+  if (!bet.ai_prediction) return null;
+  return aiRevealed(bet) ? bet.ai_prediction : "sealed until review";
+}
+
+/** Revealed by the first review that was due (an early "not due yet" review doesn't count). */
+function aiRevealed(bet: Bet): boolean {
+  return bet.reviews.some((r) => r.recommendation !== null) || bet.decision !== null;
+}
+
+/**
+ * What an independent forecaster needs, and nothing more: never the owner's prediction,
+ * the AI's own earlier forecast, evidence or effort. Hand this, and only this, to the
+ * subagent making the blind forecast.
+ */
+function cmdBrief(args: Args): void {
+  const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+  const store = Store.open();
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets brief <id>"));
+  const pm = bet.primary_metric, g = bet.guardrail;
+  console.log(JSON.stringify({
+    task: "Estimate the probability (0.05 to 0.95) that the primary metric meets its threshold within the window after launch, without breaching the guardrail. Answer as a forecaster: think about the base rate for ideas like this, then adjust for specifics.",
+    id: bet.id, title: bet.title, description: bet.description ?? null, hypothesis: bet.hypothesis.trim(),
+    primary_metric: { name: pm.name, kind: pm.kind, event: pm.event ?? null, denominator_event: pm.denominator_event ?? null, direction: pm.direction, threshold: pm.threshold },
+    guardrail: { name: g.name, kind: g.kind, direction: g.direction, limit: g.limit ?? null, tolerance: g.tolerance ?? null },
+    window_days: bet.window_days, min_sample: store.policy().min_sample,
+    record_with: `aikyu-bets ai-predict ${bet.id} --p <0.05-0.95> --model <your model id> --why "<one sentence>"`,
+  }, null, 2));
+}
+
+function cmdAiPredict(args: Args): void {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { p: { type: "string" }, model: { type: "string" }, why: { type: "string" } } });
+  const store = Store.open();
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets ai-predict <id> --p 0.4 --model <model id> [--why \"...\"]"));
+  if (bet.ai_prediction) throw new UserError(`${bet.id} already has an AI forecast. Forecasts are recorded once.`);
+  if (bet.status !== "open" && bet.status !== "draft") throw new UserError(`${bet.id} is ${bet.status}. A forecast made after launch isn't a forecast; the AI's prediction has to be recorded before \`aikyu-bets live\`.`);
+  const p = need(num(values.p, "p"), "--p is required: the AI's probability, 0.05 to 0.95.");
+  if (p < 0.05 || p > 0.95) throw new UserError("--p must be between 0.05 and 0.95.");
+  const model = need(values.model, "--model is required: which model made this forecast (e.g. claude-opus-5-5).");
+  bet.ai_prediction = { p, model, rationale: values.why ?? null, at: nowIso() };
+  store.saveBet(bet);
+  store.event("ai_predict", bet.id, model);
+  // Deliberately does not print the number: the owner may be watching.
+  console.log(`Sealed an AI forecast for ${bet.id} (${model}). It stays out of view until the review.`);
 }
 
 function cmdReport(args: Args): void {
@@ -525,7 +575,7 @@ async function cmdDoctor(): Promise<number> {
 
 const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 
-Before you build   init · open
+Before you build   init · open · brief · ai-predict
 While you build    status · link · spend
 When it ships      live
 On review day      record · note · review · decide
@@ -538,6 +588,8 @@ Over time          report · list · show · doctor
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
                  [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id]
+  aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction)
+  aikyu-bets ai-predict <id> --p 0.4 --model M [--why "..."]   Seal an AI forecast, before going live
   aikyu-bets status                              Bet on this branch and its effort so far
   aikyu-bets link <id> --branch B | --session S
   aikyu-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]
@@ -562,6 +614,8 @@ export async function main(argv: string[]): Promise<number> {
       case "list": cmdList(rest); return 0;
       case "show": await cmdShow(rest); return 0;
       case "status": await cmdStatus(rest); return 0;
+      case "brief": cmdBrief(rest); return 0;
+      case "ai-predict": cmdAiPredict(rest); return 0;
       case "link": cmdLink(rest); return 0;
       case "live": await cmdLive(rest); return 0;
       case "record": cmdRecord(rest); return 0;

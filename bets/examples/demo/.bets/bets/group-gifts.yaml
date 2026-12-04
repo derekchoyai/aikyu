@@ -19,6 +19,11 @@ window_days: 21
 review_date: 2026-09-22
 kill_rule: Remove if gift_attach_rate is below 0.03 after 21 days with n >= 100.
 prediction: 0.4
+ai_prediction:
+  p: 0.2
+  model: claude-opus-5-5
+  rationale: Synthetic demo forecast.
+  at: 2026-08-18T12:00:00.000Z
 links:
   branches:
     - feat/group-gifts

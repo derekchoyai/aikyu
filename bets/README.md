@@ -113,6 +113,29 @@ $ aikyu-bets report
 One feature in six earned its place, and this builder's confident calls hit a third of the time.
 That's normal, and it's exactly what's worth knowing.
 
+## You vs the AI
+
+Every bet can carry a second forecast: one from an AI that **never saw yours**. You commit your
+number first, so it can't anchor you. Then a separate agent gets a brief with the hypothesis,
+metric and threshold, and nothing else. It seals its own probability before launch, and nobody
+sees that number until review day. Both forecasts are scored against what actually happened.
+
+```text
+## You vs the AI
+
+On 6 resolved bet(s), an AI made its own forecast without seeing yours.
+
+| Measure                       | You    | AI     | Based on   |
+|-------------------------------|--------|--------|------------|
+| Brier score (lower is better) | 0.3171 | 0.1367 | (n=6)      |
+| Closer to what happened       | 1      | 5      | 0 tie(s)   |
+```
+
+*(The synthetic demo again.)* So: are you better than the model at calling what your users want?
+Maybe you are: you know your users, and it doesn't. Maybe it's better calibrated, because it
+isn't in love with your idea. Either answer is worth knowing, and it's only knowable if both
+forecasts were written down blind, before the results.
+
 ## Install
 
 > v0.1 is not on npm yet. Until it is, install from source.
@@ -148,6 +171,8 @@ skill will run the queries and record the results for you.
 | `aikyu-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
 | `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
 | `aikyu-bets open --title … --hypothesis … --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch |
+| `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction) |
+| `aikyu-bets ai-predict <id> --p 0.4 --model m [--why "…"]` | Seals an AI forecast; only before the bet goes live, only once, never printed back |
 | `aikyu-bets status` | The bet on this branch, and its effort so far |
 | `aikyu-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
 | `aikyu-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks it live; the window starts |
@@ -216,6 +241,14 @@ No API key is needed for any of this.
 | Spend on killed bets | agent cost of bets decided kill |
 | Review discipline | share of reviews done within 7 days of the review date; overdue bets |
 | Decision agreement | share of decisions matching the recommendation (shown, not scored) |
+
+| You vs the AI | over resolved bets that have a blind AI forecast: each side's Brier score, and who was closer per bet by \|p − o\| |
+
+**Keeping the AI forecast blind.** The skill never makes the forecast itself, because it heard
+your number. It runs `brief` (which leaves your prediction out) and hands only that to a separate
+subagent, which records its forecast directly. The CLI refuses a forecast after `live` or a
+second one, never prints the number back, and keeps it hidden in `show` until a review that's
+due. It is hidden, not secret: it's in the bet's YAML, but by then your number is already locked.
 
 Hit rate is easy to game with timid thresholds. Brier score isn't: it rewards saying how sure
 you really are. That's the number to watch.

@@ -19,6 +19,11 @@ window_days: 21
 review_date: 2026-10-05
 kill_rule: Remove if weekly_active_senders is below 700 after 21 days with n >= 100.
 prediction: 0.3
+ai_prediction:
+  p: 0.25
+  model: claude-opus-5-5
+  rationale: Synthetic demo forecast.
+  at: 2026-09-08T12:00:00.000Z
 links:
   branches:
     - feat/dark-mode

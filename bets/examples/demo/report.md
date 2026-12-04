@@ -21,6 +21,17 @@ Calibration: when you said X, how often did it hit?
 | 35-64% | 2 | 50% | 0% |
 | 65-95% | 3 | 75% | 33% |
 
+## You vs the AI
+
+On 6 resolved bet(s), an AI made its own forecast without seeing yours.
+
+| Measure | You | AI | Based on |
+|---|---|---|---|
+| Brier score (lower is better) | 0.3171 | 0.1367 | (n=6) |
+| Closer to what happened | 1 | 5 | 0 tie(s) |
+
+Fewer than 10 paired bets: too early to say who calls it better.
+
 ## What did it cost?
 
 | Measure | Value | Based on |

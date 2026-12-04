@@ -93,6 +93,18 @@ export interface Decision {
   recommendation: DecisionValue | null;
 }
 
+/**
+ * A forecast by an AI that never saw the owner's number. Recorded after the owner commits
+ * (so it can't anchor them) and before the bet goes live (so it's a forecast, not hindsight).
+ * The CLI keeps it out of view until the first review.
+ */
+export interface AiPrediction {
+  p: number;
+  model: string;
+  rationale: string | null;
+  at: string;
+}
+
 export interface Bet {
   id: string;
   title: string;
@@ -108,6 +120,7 @@ export interface Bet {
   kill_rule: string;
   /** Probability 0.05–0.95 that the primary metric hits without breaching the guardrail. */
   prediction: number;
+  ai_prediction: AiPrediction | null;
   links: {
     branches: string[];
     sessions: string[];

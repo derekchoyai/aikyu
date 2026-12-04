@@ -21,7 +21,15 @@ test("a valid bet passes both the JSON Schema and the code validator", () => {
   assert.doesNotThrow(() => validateBet(b));
 });
 
+test("a bet with a sealed AI forecast is valid in both validators", () => {
+  const b = plain(makeBet({ ai_prediction: { p: 0.4, model: "claude-opus-5-5", rationale: "Most ideas miss.", at: "2026-11-01T00:00:00Z" } }));
+  assert.equal(schemaOk("bet.schema.json", b), true, JSON.stringify(ajv.errors));
+  assert.doesNotThrow(() => validateBet(b));
+});
+
 const broken: [string, (b: any) => void, RegExp][] = [
+  ["AI forecast out of range", (b) => (b.ai_prediction = { p: 1, model: "m", at: "x" }), /ai_prediction\.p/],
+  ["AI forecast without a model", (b) => (b.ai_prediction = { p: 0.5, at: "x" }), /ai_prediction\.model/],
   ["prediction above 0.95", (b) => (b.prediction = 0.99), /prediction/],
   ["prediction below 0.05", (b) => (b.prediction = 0), /prediction/],
   ["no guardrail", (b) => delete b.guardrail, /guardrail/],

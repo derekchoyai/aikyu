@@ -39,8 +39,23 @@ test("full loop through the CLI", () => {
   // If a never-test rule applies, the bet cannot open.
   assert.match(run([...openArgs, "--policy-applies", "consent", "--policy-ok", "regulated-claims"], "2026-11-01", 1), /can't open/);
   assert.match(run([...openArgs, "--policy-ok", "consent,regulated-claims"], "2026-11-01"), /Opened bet x.*Branch feat\/x is linked/s);
+  // Blind AI forecast: the brief never carries the owner's number; the CLI never prints the AI's.
+  const brief = JSON.parse(run(["brief", "x"], "2026-11-01"));
+  assert.equal(brief.hypothesis, "Recipients who can react will thank more.");
+  assert.equal("prediction" in brief || "ai_prediction" in brief || "owner" in brief, false);
+  assert.doesNotMatch(JSON.stringify(brief), /0\.6\b/);
+  const sealed = run(["ai-predict", "x", "--p", "0.35", "--model", "model-x", "--why", "Most new features miss."], "2026-11-01");
+  assert.match(sealed, /Sealed an AI forecast/);
+  assert.doesNotMatch(sealed, /0\.35|35%/);
+  assert.match(run(["ai-predict", "x", "--p", "0.5", "--model", "model-y"], "2026-11-01", 1), /recorded once/);
+  assert.match(run(["show", "x", "--no-refresh"], "2026-11-01"), /AI prediction: sealed until review \(model-x\)/);
+  assert.equal(JSON.parse(run(["show", "x", "--json", "--no-refresh"], "2026-11-01")).ai_prediction, "sealed until review");
+
   // Reviewing before it's live is allowed but inconclusive; deciding needs a review first.
   assert.match(run(["decide", "x", "keep", "--why", "eager"], "2026-11-02", 1), /Review x first/);
+  // An early, not-due review does not unseal the forecast.
+  run(["review", "x", "--no-memo"], "2026-11-02");
+  assert.match(run(["show", "x", "--no-refresh"], "2026-11-02"), /sealed until review/);
 
   run(["live", "x", "--date", "2026-11-05", "--flag", "reactions-v1"], "2026-11-05");
   assert.match(run(["status"], "2026-11-06"), /\$0\.56 \+ unpriced: model-unpriced · .* · 6 active min · 2 session\(s\)/);
@@ -59,12 +74,15 @@ test("full loop through the CLI", () => {
   const out = run(["review", "x", "--memo-file", good], "2026-11-30");
   assert.match(out, /HIT → recommends keep/);
 
-  const reviewFile = readdirSync(join(repo, ".bets", "reviews"))[0]!;
+  const reviewFile = "x-2026-11-30.md";
+  assert.ok(readdirSync(join(repo, ".bets", "reviews")).includes(reviewFile));
   const review = readFileSync(join(repo, ".bets", "reviews", reviewFile), "utf8");
   const front = YAML.parse(review.split("---")[1]!);
   assert.equal(front.outcome, "hit");
   assert.equal(front.inputs.primary.value, 0.31);
   assert.equal(front.memo_source, "skill (numbers checked)");
+  assert.deepEqual(front.ai_prediction, { p: 0.35, model: "model-x", rationale: "Most new features miss." });
+  assert.match(review, /blind AI forecast, model-x: 35%/);
 
   run(["decide", "x", "keep", "--why", "It hit and people like it.", "--human-hours", "3", "--by", "derek"], "2026-12-01");
   assert.match(run(["decide", "x", "kill", "--why", "changed mind"], "2026-12-02", 1), /already decided/);
@@ -79,9 +97,10 @@ test("full loop through the CLI", () => {
   assert.equal(report.hit_rate, 1);
   assert.equal(report.brier, 0.16);
   assert.equal(report.cost_per_kept_bet_usd, 0.56);
+  assert.deepEqual([report.vs_ai.paired, report.vs_ai.your_brier, report.vs_ai.ai_brier, report.vs_ai.you_closer], [1, 0.16, 0.4225, 1]);
 
   const events = readFileSync(join(repo, ".bets", "events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).type);
-  assert.deepEqual(events, ["init", "open_refused", "open", "live", "record", "record", "note", "review", "decide"]);
+  assert.deepEqual(events, ["init", "open_refused", "open", "ai_predict", "review", "live", "record", "record", "note", "review", "decide"]);
   // Privacy: nothing from transcripts beyond counts, times, ids and model names.
   assert.doesNotMatch(readFileSync(join(repo, ".bets", "bets", "x.yaml"), "utf8"), /synthetic/);
 });
@@ -97,6 +116,7 @@ test("extend once, then a second extension needs --force", () => {
   go(["init"], "2026-11-01");
   go(["open", "--id", "y", "--title", "Y", "--hypothesis", "h", "--metric", "m", "--threshold", "0.3", "--kill-at", "0.1", "--guardrail", "g", "--tolerance", "0.1", "--review", "2026-11-30", "--p", "0.5", "--policy-ok", "consent,regulated-claims"], "2026-11-01");
   go(["live", "y", "--date", "2026-11-05"], "2026-11-05");
+  assert.match(go(["ai-predict", "y", "--p", "0.5", "--model", "m"], "2026-11-06", 1), /before `aikyu-bets live`/);
   assert.match(go(["review", "y"], "2026-11-30"), /INCONCLUSIVE → recommends extend/);
   go(["decide", "y", "extend", "--review", "2026-12-21", "--why", "low traffic"], "2026-11-30");
   assert.match(go(["review", "y"], "2026-12-21"), /INCONCLUSIVE → recommends iterate/);

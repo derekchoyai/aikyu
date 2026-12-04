@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { brier, buildReport, median } from "../src/report/calibration.js";
+import { brier, buildReport, median, vsAi } from "../src/report/calibration.js";
 import { renderReport } from "../src/report/render.js";
 import type { Bet, Outcome } from "../src/model/types.js";
 import { makeBet } from "./helpers.js";
@@ -77,4 +77,31 @@ test("rendered report shows sample sizes and the early-signal warning", () => {
   assert.match(md, /Fewer than 10 resolved bets/);
   assert.match(md, /\(n=4\)/);
   assert.match(md, /does not change any AIKyu AI-Q score/);
+});
+
+// You vs the AI, by hand, on the same four bets with blind AI forecasts 0.5, 0.3, 0.2, 0.6:
+//   AI Brier = (0.25 + 0.09 + 0.04 + 0.16) / 4 = 0.135; yours = 0.125.
+//   Closer per bet: a you (0.2 vs 0.5), b AI (0.6 vs 0.3), c AI (0.3 vs 0.2), d you (0.1 vs 0.4).
+test("you vs the AI matches the hand-worked example", () => {
+  const ai = { a: 0.5, b: 0.3, c: 0.2, d: 0.6 } as Record<string, number>;
+  const withAi = bets.map((b) => (ai[b.id] ? { ...b, ai_prediction: { p: ai[b.id]!, model: "model-x", rationale: null, at: "2026-11-01T00:00:00Z" } } : b));
+  const r = buildReport(withAi, { today: "2026-12-12" });
+  assert.deepEqual(r.vs_ai, { paired: 4, your_brier: 0.125, ai_brier: 0.135, you_closer: 2, ai_closer: 2, ties: 0, by_model: [{ model: "model-x", n: 4, brier: 0.135 }] });
+  assert.match(renderReport(r), /## You vs the AI/);
+});
+
+test("vs AI: ties, unpaired bets ignored, models split", () => {
+  const v = vsAi([
+    { prediction: 0.7, ai: { p: 0.7, model: "m1" }, hit: true },
+    { prediction: 0.4, ai: { p: 0.8, model: "m2" }, hit: false },
+    { prediction: 0.9, ai: null, hit: true },
+  ]);
+  assert.equal(v.paired, 2);
+  assert.equal(v.ties, 1);
+  assert.equal(v.you_closer, 1);
+  assert.deepEqual(v.by_model.map((m) => m.model), ["m1", "m2"]);
+});
+
+test("no AI section without paired bets", () => {
+  assert.doesNotMatch(renderReport(buildReport(bets, { today: "2026-12-12" })), /You vs the AI/);
 });

@@ -11,12 +11,24 @@
 //   time to decide= median days from review date to decision
 //   discipline    = share of reviews done within 7 days of the review date then in force
 //   agreement     = share of decisions that matched the recommendation on record
+//   you vs AI     = over resolved bets that also have a blind AI forecast: each side's Brier
+//                   score, and who was closer per bet (|p - o|, ties counted separately)
 
 import type { Bet } from "../model/types.js";
 import { addDays } from "../review/evaluate.js";
 import { totals } from "../effort/rollup.js";
 
 export interface Bucket { range: string; n: number; mean_prediction: number | null; hit_rate: number | null }
+
+export interface VsAi {
+  paired: number;
+  your_brier: number | null;
+  ai_brier: number | null;
+  you_closer: number;
+  ai_closer: number;
+  ties: number;
+  by_model: { model: string; n: number; brier: number | null }[];
+}
 
 export interface Report {
   generated_on: string;
@@ -38,6 +50,30 @@ export interface Report {
   median_days_to_decision: number | null;
   review_discipline: { reviews: number; on_time: number; share: number | null; overdue: string[] };
   decision_agreement: { decisions: number; matched: number; share: number | null };
+  vs_ai: VsAi;
+}
+
+export function vsAi(resolved: { prediction: number; ai: { p: number; model: string } | null; hit: boolean }[]): VsAi {
+  const paired = resolved.filter((r) => r.ai !== null);
+  let you = 0, ai = 0, ties = 0;
+  for (const r of paired) {
+    const o = r.hit ? 1 : 0;
+    const dy = Math.abs(r.prediction - o), da = Math.abs(r.ai!.p - o);
+    if (Math.abs(dy - da) < 1e-9) ties++;
+    else if (dy < da) you++;
+    else ai++;
+  }
+  const models = [...new Set(paired.map((r) => r.ai!.model))].sort();
+  return {
+    paired: paired.length,
+    your_brier: brier(paired.map((r) => ({ p: r.prediction, hit: r.hit }))),
+    ai_brier: brier(paired.map((r) => ({ p: r.ai!.p, hit: r.hit }))),
+    you_closer: you, ai_closer: ai, ties,
+    by_model: models.map((m) => {
+      const rs = paired.filter((r) => r.ai!.model === m);
+      return { model: m, n: rs.length, brier: brier(rs.map((r) => ({ p: r.ai!.p, hit: r.hit }))) };
+    }),
+  };
 }
 
 const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -107,5 +143,6 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
     median_days_to_decision: median(decided.map((b) => days(b.review_date, b.decided_at!))),
     review_discipline: { reviews: reviews.length, on_time: onTime, share: reviews.length ? round(onTime / reviews.length) : null, overdue },
     decision_agreement: { decisions: withRec.length, matched, share: withRec.length ? round(matched / withRec.length) : null },
+    vs_ai: vsAi(resolved.map((b) => ({ prediction: b.prediction, ai: b.ai_prediction ?? null, hit: latest(b)!.outcome === "hit" }))),
   };
 }

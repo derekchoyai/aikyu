@@ -384,6 +384,42 @@
         "string",
         "null"
       ]
+    },
+    "ai_prediction": {
+      "description": "A forecast by an AI that never saw the owner's number. Recorded after the owner commits and before the bet goes live; hidden by the CLI until the first review.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "p",
+            "model",
+            "at"
+          ],
+          "properties": {
+            "p": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 0.95
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rationale": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        }
+      ]
     }
   }
 }

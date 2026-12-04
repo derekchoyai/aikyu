@@ -39,6 +39,17 @@ export function renderReport(r: Report): string {
   ]));
   out.push("", "Calibration: when you said X, how often did it hit?", "");
   out.push(mdTable(["You said", "Bets", "Mean prediction", "Actually hit"], r.buckets.map((b) => [b.range, b.n, pct(b.mean_prediction), pct(b.hit_rate)])));
+  const v = r.vs_ai;
+  if (v.paired) {
+    out.push("", "## You vs the AI", "");
+    out.push(`On ${v.paired} resolved bet(s), an AI made its own forecast without seeing yours.`, "");
+    out.push(mdTable(["Measure", "You", "AI", "Based on"], [
+      ["Brier score (lower is better)", v.your_brier ?? "n/a", v.ai_brier ?? "n/a", `(n=${v.paired})`],
+      ["Closer to what happened", v.you_closer, v.ai_closer, `${v.ties} tie(s)`],
+    ]));
+    if (v.by_model.length > 1) out.push("", mdTable(["AI model", "Bets", "Brier"], v.by_model.map((m) => [m.model, m.n, m.brier ?? "n/a"])));
+    if (v.paired < 10) out.push("", "Fewer than 10 paired bets: too early to say who calls it better.");
+  }
   out.push("", "## What did it cost?", "");
   out.push(mdTable(["Measure", "Value", "Based on"], [
     ["Agent spend, all bets (API-equivalent)", usd(r.total_agent_cost_usd), `${r.bets} bet(s)`],

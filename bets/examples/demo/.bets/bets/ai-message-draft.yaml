@@ -19,6 +19,11 @@ window_days: 21
 review_date: 2026-09-05
 kill_rule: Remove if card_completion_rate is below 0.45 after 21 days with n >= 100.
 prediction: 0.8
+ai_prediction:
+  p: 0.45
+  model: claude-opus-5-5
+  rationale: Synthetic demo forecast.
+  at: 2026-08-05T12:00:00.000Z
 links:
   branches:
     - feat/ai-message-draft

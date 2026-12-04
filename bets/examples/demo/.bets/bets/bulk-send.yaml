@@ -19,6 +19,11 @@ window_days: 21
 review_date: 2026-09-01
 kill_rule: Remove if cards_per_sender_30d is below 1.5 after 21 days with n >= 100.
 prediction: 0.7
+ai_prediction:
+  p: 0.55
+  model: claude-opus-5-5
+  rationale: Synthetic demo forecast.
+  at: 2026-08-03T12:00:00.000Z
 links:
   branches:
     - feat/bulk-send

@@ -13,7 +13,7 @@ export function makeBet(over: Partial<Bet> = {}): Bet {
     primary_metric: { name: "conv", kind: "rate", direction: "increase", threshold: 0.25, kill_threshold: 0.15 },
     guardrail: { name: "harm", kind: "rate", direction: "decrease", limit: 0.2 },
     window_days: 21, review_date: "2026-11-30", kill_rule: "Remove if conv is below 0.15 after 21 days with n >= 100.",
-    prediction: 0.6, links: { branches: ["feat/x"], sessions: [], flag: null, experiment: null, follows: null },
+    prediction: 0.6, ai_prediction: null, links: { branches: ["feat/x"], sessions: [], flag: null, experiment: null, follows: null },
     effort_from: "2026-11-01T00:00:00.000Z", live_at: "2026-11-05", policy_confirmations: [], sensitive_areas: [],
     extends: 0, evidence: [], effort: { updated_at: null, sessions: {} }, reviews: [], decision: null, decided_at: null,
     ...over,

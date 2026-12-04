@@ -89,6 +89,15 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
     const p = b.prediction as number;
     if (p < 0.05 || p > 0.95) c.problems.push(`prediction must be between 0.05 and 0.95 (got ${p})`);
   }
+  if (b.ai_prediction != null) {
+    if (!isObj(b.ai_prediction)) c.problems.push("ai_prediction must be a mapping or null");
+    else {
+      const a = b.ai_prediction;
+      if (c.req(a, "p", "number", "ai_prediction.") && ((a.p as number) < 0.05 || (a.p as number) > 0.95)) c.problems.push(`ai_prediction.p must be between 0.05 and 0.95 (got ${a.p})`);
+      c.req(a, "model", "string", "ai_prediction.");
+      c.req(a, "at", "string", "ai_prediction.");
+    }
+  }
   if (c.req(b, "links", "object")) {
     const l = b.links as Obj;
     c.req(l, "branches", "array", "links.");
@@ -125,6 +134,7 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
   b.extends ??= 0;
   b.effort ??= { updated_at: null, sessions: {} };
   b.decision ??= null;
+  b.ai_prediction ??= null;
   b.decided_at ??= null;
   b.live_at ??= null;
   return b as unknown as Bet;

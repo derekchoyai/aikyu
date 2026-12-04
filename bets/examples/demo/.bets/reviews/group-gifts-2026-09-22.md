@@ -3,6 +3,10 @@ bet: group-gifts
 outcome: miss
 recommendation: iterate
 prediction: 0.4
+ai_prediction:
+  p: 0.2
+  model: claude-opus-5-5
+  rationale: Synthetic demo forecast.
 review_date: 2026-09-22
 window_days: 21
 inputs:
@@ -51,7 +55,7 @@ memo_source: template
 
 # Review: Chip in for a group gift
 
-Prediction at open: 40%. Outcome: **miss**. Recommendation: **iterate**.
+Prediction at open: 40% (blind AI forecast, claude-opus-5-5: 20%). Outcome: **miss**. Recommendation: **iterate**.
 
 **Result.** The bet missed: gift_attach_rate = 0.035 against a threshold of 0.08 (baseline 0, n = 640, method flag_comparison). Guardrail refund_rate = 0.03.
 

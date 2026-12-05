@@ -57,6 +57,7 @@ export function renderReport(r: Report): string {
     ["Spend on killed bets", usd(r.spend_on_killed_usd), `${r.decided.kill} killed`],
   ]));
   if (r.unpriced_models.length) out.push("", `Cost excludes models with no price entry: ${r.unpriced_models.join(", ")}.`);
+  if (r.retro.bets) out.push("", `Includes ${r.retro.bets} retro bet(s), backfilled for features that had already shipped: ${usd(r.retro.measured_cost_usd)} measured${r.retro.estimated_cost_usd ? `, plus an estimated ${usd(r.retro.estimated_cost_usd)} (range ${usd(r.retro.estimated_low_usd)} to ${usd(r.retro.estimated_high_usd)}) for older work whose transcripts were gone, not included above` : ""}. Retro bets never count toward calibration.`);
   out.push("", "## Discipline", "");
   out.push(mdTable(["Measure", "Value", "Based on"], [
     ["Reviews done within 7 days of the review date", pct(r.review_discipline.share), `${r.review_discipline.reviews} review(s)`],

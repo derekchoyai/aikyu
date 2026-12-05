@@ -20,7 +20,20 @@ file records where v0.1 differs from it and why, so the reasons survive.
 | 11 | — | `effort_from` override, `--follows` | Opening a bet for work already under way shouldn't drop its first sessions; iterate decisions should link to the next attempt. |
 | 12 | Skill at `skills/claude-bets/` | Skill packaged as a Claude Code plugin at `bets/` (skill + SessionStart hook), with a marketplace entry at the repo root | One-command install. The package is self-contained so it can move to its own repo with `git subtree split`. |
 | 14 | — | Blind AI forecast (`brief`, `ai-predict`, "You vs the AI" in the report) | Applies the AI-Q idea to product calls: is the builder better than the model at predicting users? Order matters: the human commits first (no anchoring of the human), the forecast comes from a subagent that only sees `brief` (no anchoring of the AI), and it must be sealed before `live` (a forecast, not hindsight). Revealed only by a due review. |
+| 15 | — | `history` and retro bets (`open --retro --from <unit>`) | Most repos weren't started with bets. `history` joins first-parent git history with whatever transcripts remain: branch units measure sessions on that branch; squash merges and direct commits get default-branch calls from the 72 hours before them ("between commits"). Older work gets an estimate only from the repo's own $/changed line (median of ≥5 measured units, interquartile range), only for AI-trailered commits, and never mixed into measured cost. Grouping units into features is left to a person with the skill, because no rule does it reliably. Retro bets have no prediction and no AI forecast and are excluded from calibration: the outcome may already be visible, so scoring a forecast would reward hindsight. Their effort is frozen at open (no linked branches), and a unit can be in one retro bet only, so cost is counted once. |
+| 16 | — | `report --format html` | One self-contained file (inline CSS, SVG and a tiny tooltip script; a CSP meta that blocks all network): the shareable picture of the track record, with no server and no new surface to maintain. Every chart has a table twin, titles are escaped, and sealed AI forecasts are never rendered. A dashboard app was rejected: it breaks the open-core line and adds a product to maintain. |
 | 13 | Decisions can be changed | Decisions are final; `extend` is the only re-open | A track record you can edit isn't a track record. Change of mind = a new, linked bet. |
+
+## Where else agent cost could come from
+
+Checked 2026-12-05. Claude Code's OpenTelemetry export has per-request cost events with
+`session.id` and, with `OTEL_METRICS_INCLUDE_REPOSITORY=true`, the repo, but no branch on
+metrics; branch only appears on `git commit` tool events with `OTEL_LOG_TOOL_DETAILS=1`. The
+Claude Code Analytics Admin API is per user per day with no repo or branch, and excludes
+subscription sign-ins. Codex CLI rollouts (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`,
+possibly `.jsonl.zst`) carry `session_meta.git.branch` and `token_count` events but no USD, and
+the format is source-level, not documented. Codex is the most useful next `EffortSource`.
+`cleanupPeriodDays` has no "never" value; the docs suggest a large number.
 
 ## The SessionStart hook
 

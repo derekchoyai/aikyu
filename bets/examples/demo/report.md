@@ -1,6 +1,6 @@
 # Track record
 
-Generated 2026-12-03 · 8 bet(s), 6 resolved, 1 inconclusive
+Generated 2026-12-03 · 9 bet(s), 6 resolved, 1 inconclusive
 
 > Fewer than 10 resolved bets: treat these as early signals, not a verdict.
 
@@ -36,20 +36,21 @@ Fewer than 10 paired bets: too early to say who calls it better.
 
 | Measure | Value | Based on |
 |---|---|---|
-| Agent spend, all bets (API-equivalent) | $179.90 | 8 bet(s) |
-| Cost per kept bet | $179.90 | 1 kept |
-| Spend on killed bets | $71.10 | 2 killed |
+| Agent spend, all bets (API-equivalent) | $203.90 | 9 bet(s) |
+| Cost per kept bet | $203.90 | 1 kept |
+| Spend on killed bets | $95.10 | 3 killed |
+
+Includes 1 retro bet(s), backfilled for features that had already shipped: $24.00 measured. Retro bets never count toward calibration.
 
 ## Discipline
 
 | Measure | Value | Based on |
 |---|---|---|
-| Reviews done within 7 days of the review date | 100% | 7 review(s) |
+| Reviews done within 7 days of the review date | 100% | 8 review(s) |
 | Overdue now | slack-share |  |
-| Median days from review date to decision | 0 | 6 decision(s) |
-| Decisions that matched the recommendation | 83% | 6 decision(s) |
+| Median days from review date to decision | 0 | 7 decision(s) |
+| Decisions that matched the recommendation | 86% | 7 decision(s) |
 
 High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.
 
 Calibration is informative only. It does not change any AIKyu AI-Q score.
-

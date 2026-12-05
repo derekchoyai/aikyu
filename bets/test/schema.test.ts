@@ -27,7 +27,27 @@ test("a bet with a sealed AI forecast is valid in both validators", () => {
   assert.doesNotThrow(() => validateBet(b));
 });
 
+const RETRO = { units: ["branch:feat/x"], shipped_at: "2026-06-01", lines_changed: 120, ai_marked: true, estimate: null };
+
+test("a retro bet (no prediction) is valid in both validators", () => {
+  const b = plain(makeBet({ origin: "retro", prediction: null, retro: RETRO }));
+  assert.equal(schemaOk("bet.schema.json", b), true, JSON.stringify(ajv.errors));
+  assert.doesNotThrow(() => validateBet(b));
+});
+
+test("an older bet file without origin still loads as a forward bet", () => {
+  const b = plain(makeBet());
+  delete b.origin; delete b.retro;
+  assert.equal(schemaOk("bet.schema.json", b), true, JSON.stringify(ajv.errors));
+  assert.equal(validateBet(b).origin, "forward");
+});
+
 const broken: [string, (b: any) => void, RegExp][] = [
+  ["forward bet without a prediction", (b) => (b.prediction = null), /prediction/],
+  ["retro bet with a prediction", (b) => Object.assign(b, { origin: "retro", retro: RETRO, prediction: 0.6 }), /retro bet has no prediction/],
+  ["retro bet with an AI forecast", (b) => Object.assign(b, { origin: "retro", retro: RETRO, prediction: null, ai_prediction: { p: 0.4, model: "m", at: "x" } }), /no AI forecast/],
+  ["retro bet without its units", (b) => Object.assign(b, { origin: "retro", prediction: null, retro: null }), /retro/],
+  ["unknown origin", (b) => (b.origin = "sideways"), /origin/],
   ["AI forecast out of range", (b) => (b.ai_prediction = { p: 1, model: "m", at: "x" }), /ai_prediction\.p/],
   ["AI forecast without a model", (b) => (b.ai_prediction = { p: 0.5, at: "x" }), /ai_prediction\.model/],
   ["prediction above 0.95", (b) => (b.prediction = 0.99), /prediction/],

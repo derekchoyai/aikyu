@@ -1,0 +1,112 @@
+id: gift-wrap
+title: Animated gift wrap
+owner: sam
+created_at: 2026-12-01T12:00:00.000Z
+status: decided
+origin: retro
+retro:
+  units:
+    - branch:feat/gift-wrap
+  shipped_at: 2026-07-20
+  lines_changed: 640
+  ai_marked: true
+  estimate: null
+hypothesis: An unwrap animation makes getting a card feel special, so more recipients reply.
+primary_metric:
+  name: reply_rate_7d
+  kind: rate
+  direction: increase
+  threshold: 0.2
+  kill_threshold: 0.12
+guardrail:
+  name: load_time_p75_s
+  kind: mean
+  direction: decrease
+  limit: 2.5
+window_days: 21
+review_date: 2026-12-01
+kill_rule: Remove if reply_rate_7d is below 0.12 after 21 days with n >= 100.
+prediction: null
+ai_prediction: null
+links:
+  branches: []
+  sessions: []
+  flag: null
+  experiment: null
+  follows: null
+effort_from: 2026-07-14T10:00:00.000Z
+live_at: 2026-07-20
+policy_confirmations:
+  - rule: consent
+    applies: false
+    confirmed_by: sam
+    at: 2026-12-01T12:00:00.000Z
+  - rule: regulated-claims
+    applies: false
+    confirmed_by: sam
+    at: 2026-12-01T12:00:00.000Z
+sensitive_areas: []
+extends: 0
+evidence:
+  - metric: reply_rate_7d
+    value: 0.11
+    baseline: 0.12
+    n: 900
+    method: before_after
+    window:
+      from: 2026-11-01
+      to: 2026-12-01
+    caveats:
+      - "Before/after comparison: seasonality and other changes shipped in the same period can
+        explain the difference."
+    source: demo (synthetic)
+    fetched_at: 2026-12-01T12:00:00.000Z
+  - metric: load_time_p75_s
+    value: 2.9
+    baseline: null
+    n: 900
+    method: before_after
+    window:
+      from: 2026-11-01
+      to: 2026-12-01
+    caveats:
+      - "Before/after comparison: seasonality and other changes shipped in the same period can
+        explain the difference."
+    source: demo (synthetic)
+    fetched_at: 2026-12-01T12:00:00.000Z
+effort:
+  updated_at: 2026-12-01T12:00:00.000Z
+  sessions:
+    demo-gift-wrap@branch:feat/gift-wrap:
+      calls: 12
+      input_tokens: 0
+      output_tokens: 1200000
+      cache_write_tokens: 0
+      cache_read_tokens: 0
+      cost_usd: 24
+      active_minutes: 27
+      first: 2026-07-14T10:00:00.000Z
+      last: 2026-07-16T10:33:00.000Z
+      models:
+        - claude-opus-5-5
+      unpriced_models: []
+reviews:
+  - at: 2026-12-01T12:00:00.000Z
+    due: 2026-12-01
+    outcome: guardrail_breach
+    reasons:
+      - "Guardrail load_time_p75_s is 2.9, past its limit of 2.5 (good direction: decrease)."
+    recommendation: kill
+    recommendation_reasons:
+      - A guardrail was breached, so the feature is doing harm it was not allowed to do.
+      - "The kill rule is also met: Remove if reply_rate_7d is below 0.12 after 21 days with n >=
+        100."
+    file: .bets/reviews/gift-wrap-2026-12-01.md
+decision:
+  value: kill
+  why: Cards open slower and nobody replies more. It was fun to build.
+  by: sam
+  at: 2026-12-01T12:00:00.000Z
+  human_hours: null
+  recommendation: kill
+decided_at: 2026-12-01T12:00:00.000Z

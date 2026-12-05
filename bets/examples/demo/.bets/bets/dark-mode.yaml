@@ -3,6 +3,8 @@ title: Dark mode
 owner: sam
 created_at: 2026-09-08T12:00:00.000Z
 status: decided
+origin: forward
+retro: null
 hypothesis: Dark mode will raise weekly active senders.
 primary_metric:
   name: weekly_active_senders

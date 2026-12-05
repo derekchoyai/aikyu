@@ -3,6 +3,8 @@ title: Draft the card message with AI
 owner: sam
 created_at: 2026-08-05T12:00:00.000Z
 status: decided
+origin: forward
+retro: null
 hypothesis: Senders stuck on a blank card will finish more cards if we draft a message for them.
 primary_metric:
   name: card_completion_rate

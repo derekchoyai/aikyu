@@ -1,53 +1,58 @@
-{"at":"2026-12-04T06:35:01.745Z","type":"init","bet":null,"actor":"sam"}
-{"at":"2026-12-04T06:35:01.839Z","type":"open","bet":"bulk-send","actor":"sam","prediction":0.7,"branches":["feat/bulk-send"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:01.914Z","type":"ai_predict","bet":"bulk-send","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:02.035Z","type":"live","bet":"bulk-send","actor":"sam","live_at":"2026-08-08","flag":"bulk-send","experiment":null}
-{"at":"2026-12-04T06:35:02.150Z","type":"record","bet":"bulk-send","actor":"sam","metric":"cards_per_sender_30d","value":3.6,"n":820,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:02.244Z","type":"record","bet":"bulk-send","actor":"sam","metric":"unsubscribe_rate","value":0.011,"n":820,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:02.353Z","type":"review","bet":"bulk-send","actor":"sam","outcome":"hit","recommendation":"keep"}
-{"at":"2026-12-04T06:35:02.454Z","type":"decide","bet":"bulk-send","actor":"sam","value":"keep","why":"Clear win and unsubscribes stayed flat.","human_hours":null,"recommendation":"keep"}
-{"at":"2026-12-04T06:35:02.532Z","type":"open","bet":"ai-message-draft","actor":"sam","prediction":0.8,"branches":["feat/ai-message-draft"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:02.614Z","type":"ai_predict","bet":"ai-message-draft","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:02.713Z","type":"live","bet":"ai-message-draft","actor":"sam","live_at":"2026-08-12","flag":"ai-message-draft","experiment":null}
-{"at":"2026-12-04T06:35:02.810Z","type":"record","bet":"ai-message-draft","actor":"sam","metric":"card_completion_rate","value":0.63,"n":1410,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:02.909Z","type":"record","bet":"ai-message-draft","actor":"sam","metric":"avg_message_chars","value":41,"n":1410,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:03.023Z","type":"review","bet":"ai-message-draft","actor":"sam","outcome":"guardrail_breach","recommendation":"iterate"}
-{"at":"2026-12-04T06:35:03.119Z","type":"decide","bet":"ai-message-draft","actor":"sam","value":"iterate","why":"More cards finished, but they got generic. Fix the drafts before keeping.","human_hours":null,"recommendation":"iterate"}
-{"at":"2026-12-04T06:35:03.192Z","type":"open","bet":"confetti","actor":"sam","prediction":0.6,"branches":["feat/confetti"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:03.266Z","type":"ai_predict","bet":"confetti","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:03.370Z","type":"live","bet":"confetti","actor":"sam","live_at":"2026-08-14","flag":"confetti","experiment":null}
-{"at":"2026-12-04T06:35:03.472Z","type":"record","bet":"confetti","actor":"sam","metric":"reply_rate_7d","value":0.11,"n":950,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:03.559Z","type":"record","bet":"confetti","actor":"sam","metric":"load_time_p75_s","value":2.1,"n":950,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:03.660Z","type":"review","bet":"confetti","actor":"sam","outcome":"miss","recommendation":"kill"}
-{"at":"2026-12-04T06:35:03.758Z","type":"decide","bet":"confetti","actor":"sam","value":"kill","why":"No lift, and it was a guess dressed as a feature.","human_hours":null,"recommendation":"kill"}
-{"at":"2026-12-04T06:35:03.841Z","type":"open","bet":"group-gifts","actor":"sam","prediction":0.4,"branches":["feat/group-gifts"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:03.939Z","type":"ai_predict","bet":"group-gifts","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:04.035Z","type":"live","bet":"group-gifts","actor":"sam","live_at":"2026-08-25","flag":"group-gifts","experiment":null}
-{"at":"2026-12-04T06:35:04.119Z","type":"record","bet":"group-gifts","actor":"sam","metric":"gift_attach_rate","value":0.035,"n":640,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:04.213Z","type":"record","bet":"group-gifts","actor":"sam","metric":"refund_rate","value":0.03,"n":120,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:04.367Z","type":"review","bet":"group-gifts","actor":"sam","outcome":"miss","recommendation":"iterate"}
-{"at":"2026-12-04T06:35:04.515Z","type":"decide","bet":"group-gifts","actor":"sam","value":"kill","why":"Barely used and payments support cost was real.","human_hours":null,"recommendation":"iterate"}
-{"at":"2026-12-04T06:35:04.609Z","type":"open","bet":"reminders","actor":"sam","prediction":0.75,"branches":["feat/reminders"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:04.680Z","type":"ai_predict","bet":"reminders","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:04.767Z","type":"live","bet":"reminders","actor":"sam","live_at":"2026-09-06","flag":"reminders","experiment":null}
-{"at":"2026-12-04T06:35:04.844Z","type":"record","bet":"reminders","actor":"sam","metric":"cards_per_sender_30d","value":3.5,"n":1100,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:04.925Z","type":"record","bet":"reminders","actor":"sam","metric":"unsubscribe_rate","value":0.034,"n":1100,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:05.022Z","type":"review","bet":"reminders","actor":"sam","outcome":"guardrail_breach","recommendation":"iterate"}
-{"at":"2026-12-04T06:35:05.116Z","type":"decide","bet":"reminders","actor":"sam","value":"iterate","why":"Works, but too many people unsubscribed. Make reminders opt-in.","human_hours":null,"recommendation":"iterate"}
-{"at":"2026-12-04T06:35:05.192Z","type":"open","bet":"dark-mode","actor":"sam","prediction":0.3,"branches":["feat/dark-mode"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:05.267Z","type":"ai_predict","bet":"dark-mode","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:05.354Z","type":"live","bet":"dark-mode","actor":"sam","live_at":"2026-09-10","flag":"dark-mode","experiment":null}
-{"at":"2026-12-04T06:35:05.431Z","type":"record","bet":"dark-mode","actor":"sam","metric":"weekly_active_senders","value":880,"n":4000,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:05.511Z","type":"record","bet":"dark-mode","actor":"sam","metric":"crash_rate","value":0.004,"n":4000,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:05.614Z","type":"review","bet":"dark-mode","actor":"sam","outcome":"miss","recommendation":"iterate"}
-{"at":"2026-12-04T06:35:05.715Z","type":"decide","bet":"dark-mode","actor":"sam","value":"iterate","why":"Flat. People asked for it, but it doesn't change behaviour. Leave it in, stop investing.","human_hours":null,"recommendation":"iterate"}
-{"at":"2026-12-04T06:35:05.797Z","type":"open","bet":"slack-share","actor":"sam","prediction":0.55,"branches":["feat/slack-share"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:05.866Z","type":"ai_predict","bet":"slack-share","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:05.964Z","type":"live","bet":"slack-share","actor":"sam","live_at":"2026-09-20","flag":"slack-share","experiment":null}
-{"at":"2026-12-04T06:35:06.053Z","type":"record","bet":"slack-share","actor":"sam","metric":"new_senders_from_share_30d","value":46,"n":46,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:06.143Z","type":"record","bet":"slack-share","actor":"sam","metric":"spam_reports","value":1,"n":46,"method":"flag_comparison","source":"demo (synthetic)"}
-{"at":"2026-12-04T06:35:06.252Z","type":"review","bet":"slack-share","actor":"sam","outcome":"inconclusive","recommendation":"extend"}
-{"at":"2026-12-04T06:35:06.349Z","type":"decide","bet":"slack-share","actor":"sam","value":"extend","why":"Only 46 new senders; give it until mid-November.","review_date":"2026-11-15","forced":false}
-{"at":"2026-12-04T06:35:06.454Z","type":"open","bet":"video-cards","actor":"sam","prediction":0.65,"branches":["feat/video-cards"],"policy_confirmations":["consent","regulated-claims"]}
-{"at":"2026-12-04T06:35:06.552Z","type":"ai_predict","bet":"video-cards","actor":"claude-opus-5-5"}
-{"at":"2026-12-04T06:35:06.656Z","type":"note","bet":"slack-share","actor":"sam"}
+{"at":"2026-12-05T21:24:23.938Z","type":"init","bet":null,"actor":"sam"}
+{"at":"2026-12-05T21:24:24.001Z","type":"open","bet":"bulk-send","actor":"sam","prediction":0.7,"branches":["feat/bulk-send"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:24.058Z","type":"ai_predict","bet":"bulk-send","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:24.141Z","type":"live","bet":"bulk-send","actor":"sam","live_at":"2026-08-08","flag":"bulk-send","experiment":null}
+{"at":"2026-12-05T21:24:24.201Z","type":"record","bet":"bulk-send","actor":"sam","metric":"cards_per_sender_30d","value":3.6,"n":820,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:24.262Z","type":"record","bet":"bulk-send","actor":"sam","metric":"unsubscribe_rate","value":0.011,"n":820,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:24.342Z","type":"review","bet":"bulk-send","actor":"sam","outcome":"hit","recommendation":"keep"}
+{"at":"2026-12-05T21:24:24.423Z","type":"decide","bet":"bulk-send","actor":"sam","value":"keep","why":"Clear win and unsubscribes stayed flat.","human_hours":null,"recommendation":"keep"}
+{"at":"2026-12-05T21:24:24.479Z","type":"open","bet":"ai-message-draft","actor":"sam","prediction":0.8,"branches":["feat/ai-message-draft"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:24.535Z","type":"ai_predict","bet":"ai-message-draft","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:24.607Z","type":"live","bet":"ai-message-draft","actor":"sam","live_at":"2026-08-12","flag":"ai-message-draft","experiment":null}
+{"at":"2026-12-05T21:24:24.675Z","type":"record","bet":"ai-message-draft","actor":"sam","metric":"card_completion_rate","value":0.63,"n":1410,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:24.741Z","type":"record","bet":"ai-message-draft","actor":"sam","metric":"avg_message_chars","value":41,"n":1410,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:24.841Z","type":"review","bet":"ai-message-draft","actor":"sam","outcome":"guardrail_breach","recommendation":"iterate"}
+{"at":"2026-12-05T21:24:24.924Z","type":"decide","bet":"ai-message-draft","actor":"sam","value":"iterate","why":"More cards finished, but they got generic. Fix the drafts before keeping.","human_hours":null,"recommendation":"iterate"}
+{"at":"2026-12-05T21:24:25.008Z","type":"open","bet":"confetti","actor":"sam","prediction":0.6,"branches":["feat/confetti"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:25.077Z","type":"ai_predict","bet":"confetti","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:25.185Z","type":"live","bet":"confetti","actor":"sam","live_at":"2026-08-14","flag":"confetti","experiment":null}
+{"at":"2026-12-05T21:24:25.263Z","type":"record","bet":"confetti","actor":"sam","metric":"reply_rate_7d","value":0.11,"n":950,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:25.329Z","type":"record","bet":"confetti","actor":"sam","metric":"load_time_p75_s","value":2.1,"n":950,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:25.411Z","type":"review","bet":"confetti","actor":"sam","outcome":"miss","recommendation":"kill"}
+{"at":"2026-12-05T21:24:25.495Z","type":"decide","bet":"confetti","actor":"sam","value":"kill","why":"No lift, and it was a guess dressed as a feature.","human_hours":null,"recommendation":"kill"}
+{"at":"2026-12-05T21:24:25.558Z","type":"open","bet":"group-gifts","actor":"sam","prediction":0.4,"branches":["feat/group-gifts"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:25.698Z","type":"ai_predict","bet":"group-gifts","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:25.778Z","type":"live","bet":"group-gifts","actor":"sam","live_at":"2026-08-25","flag":"group-gifts","experiment":null}
+{"at":"2026-12-05T21:24:25.846Z","type":"record","bet":"group-gifts","actor":"sam","metric":"gift_attach_rate","value":0.035,"n":640,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:25.922Z","type":"record","bet":"group-gifts","actor":"sam","metric":"refund_rate","value":0.03,"n":120,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:26.015Z","type":"review","bet":"group-gifts","actor":"sam","outcome":"miss","recommendation":"iterate"}
+{"at":"2026-12-05T21:24:26.109Z","type":"decide","bet":"group-gifts","actor":"sam","value":"kill","why":"Barely used and payments support cost was real.","human_hours":null,"recommendation":"iterate"}
+{"at":"2026-12-05T21:24:26.169Z","type":"open","bet":"reminders","actor":"sam","prediction":0.75,"branches":["feat/reminders"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:26.229Z","type":"ai_predict","bet":"reminders","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:26.299Z","type":"live","bet":"reminders","actor":"sam","live_at":"2026-09-06","flag":"reminders","experiment":null}
+{"at":"2026-12-05T21:24:26.376Z","type":"record","bet":"reminders","actor":"sam","metric":"cards_per_sender_30d","value":3.5,"n":1100,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:26.459Z","type":"record","bet":"reminders","actor":"sam","metric":"unsubscribe_rate","value":0.034,"n":1100,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:26.548Z","type":"review","bet":"reminders","actor":"sam","outcome":"guardrail_breach","recommendation":"iterate"}
+{"at":"2026-12-05T21:24:26.643Z","type":"decide","bet":"reminders","actor":"sam","value":"iterate","why":"Works, but too many people unsubscribed. Make reminders opt-in.","human_hours":null,"recommendation":"iterate"}
+{"at":"2026-12-05T21:24:26.709Z","type":"open","bet":"dark-mode","actor":"sam","prediction":0.3,"branches":["feat/dark-mode"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:26.772Z","type":"ai_predict","bet":"dark-mode","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:26.849Z","type":"live","bet":"dark-mode","actor":"sam","live_at":"2026-09-10","flag":"dark-mode","experiment":null}
+{"at":"2026-12-05T21:24:26.915Z","type":"record","bet":"dark-mode","actor":"sam","metric":"weekly_active_senders","value":880,"n":4000,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:26.986Z","type":"record","bet":"dark-mode","actor":"sam","metric":"crash_rate","value":0.004,"n":4000,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:27.075Z","type":"review","bet":"dark-mode","actor":"sam","outcome":"miss","recommendation":"iterate"}
+{"at":"2026-12-05T21:24:27.190Z","type":"decide","bet":"dark-mode","actor":"sam","value":"iterate","why":"Flat. People asked for it, but it doesn't change behaviour. Leave it in, stop investing.","human_hours":null,"recommendation":"iterate"}
+{"at":"2026-12-05T21:24:27.253Z","type":"open","bet":"slack-share","actor":"sam","prediction":0.55,"branches":["feat/slack-share"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:27.312Z","type":"ai_predict","bet":"slack-share","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:27.379Z","type":"live","bet":"slack-share","actor":"sam","live_at":"2026-09-20","flag":"slack-share","experiment":null}
+{"at":"2026-12-05T21:24:27.439Z","type":"record","bet":"slack-share","actor":"sam","metric":"new_senders_from_share_30d","value":46,"n":46,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:27.500Z","type":"record","bet":"slack-share","actor":"sam","metric":"spam_reports","value":1,"n":46,"method":"flag_comparison","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:27.582Z","type":"review","bet":"slack-share","actor":"sam","outcome":"inconclusive","recommendation":"extend"}
+{"at":"2026-12-05T21:24:27.662Z","type":"decide","bet":"slack-share","actor":"sam","value":"extend","why":"Only 46 new senders; give it until mid-November.","review_date":"2026-11-15","forced":false}
+{"at":"2026-12-05T21:24:27.726Z","type":"open","bet":"video-cards","actor":"sam","prediction":0.65,"branches":["feat/video-cards"],"origin":"forward","policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:27.788Z","type":"ai_predict","bet":"video-cards","actor":"claude-opus-5-5"}
+{"at":"2026-12-05T21:24:27.863Z","type":"note","bet":"slack-share","actor":"sam"}
+{"at":"2026-12-05T21:24:28.124Z","type":"open","bet":"gift-wrap","actor":"sam","prediction":null,"branches":[],"origin":"retro","units":["branch:feat/gift-wrap"],"policy_confirmations":["consent","regulated-claims"]}
+{"at":"2026-12-05T21:24:28.194Z","type":"record","bet":"gift-wrap","actor":"sam","metric":"reply_rate_7d","value":0.11,"n":900,"method":"before_after","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:28.260Z","type":"record","bet":"gift-wrap","actor":"sam","metric":"load_time_p75_s","value":2.9,"n":900,"method":"before_after","source":"demo (synthetic)"}
+{"at":"2026-12-05T21:24:28.343Z","type":"review","bet":"gift-wrap","actor":"sam","outcome":"guardrail_breach","recommendation":"kill"}
+{"at":"2026-12-05T21:24:28.430Z","type":"decide","bet":"gift-wrap","actor":"sam","value":"kill","why":"Cards open slower and nobody replies more. It was fun to build.","human_hours":null,"recommendation":"kill"}

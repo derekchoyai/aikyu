@@ -1,6 +1,6 @@
 ---
 name: aikyu-bets
-description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I".
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped".
 allowed-tools: Bash(aikyu-bets:*)
 ---
 
@@ -16,8 +16,9 @@ now; deciding what stays is the job. You run the ritual. The person decides.
    person didn't say. Record their reason in their words. Never ship, flip flags or remove code.
 2. **Rules before results.** No bet opens without: primary metric, threshold, kill line, guardrail
    (with a limit or tolerance), review date and a prediction. Never help write them after the
-   results are in. If someone wants to log a bet for something already measured, say plainly that
-   it can't count toward their track record, and don't open it.
+   results are in. For a feature that has already shipped, the honest tool is a **retro bet**
+   (below): it has no prediction and never counts toward the track record. Never open a forward
+   bet, or record a forecast, for something whose result can already be seen.
 3. **Numbers come from the CLI.** Every read and write goes through `aikyu-bets`. Never compute
    cost, outcome, Brier score or hit rate yourself. If `aikyu-bets` isn't installed, say how to
    install it (see the README) and stop.
@@ -124,11 +125,44 @@ If they disagree with the recommendation, that's fine and worth recording; don't
 
 ## Track record
 
-`aikyu-bets report`. Lead with the number of resolved bets, then calibration in plain words
+`aikyu-bets report`. If they want something to look at or share, `aikyu-bets report --out
+track-record.html` writes one self-contained page. Lead with the number of resolved bets, then calibration in plain words
 ("When you said 75%, it hit 33% of the time"), then you vs the AI if there are paired bets,
 then cost per kept bet. Under 10 resolved bets,
 say these are early signals. Don't flatter and don't scold. Calibration is informative only and
-does not change a AIKyu AI-Q score.
+does not change an AIKyu AI-Q score. Retro bets show in cost, never in calibration.
+
+## Backfilling a repo that already has features
+
+Trigger: "backfill bets", "what did our past features cost", "which features should we kill", or
+`init` in a repo with real history. Goal: a short list of shipped features worth a keep-or-kill
+look, each with an honest cost, and retro bets for the ones the person picks.
+
+1. Run `aikyu-bets history --json` (add `--days 365` if they want to go further back). It works
+   before `init`.
+2. **Group units into features.** This is the judgment part, and it's yours to draft. Units are
+   `branch:<name>` (merged or unmerged branches) and `commit:<sha7>` (squash merges and direct
+   commits). Put together what was one feature: a squash commit `Add search (#41)` and the
+   unmerged-looking `branch:feat/search` it came from, or a feature and its follow-up fixes. If
+   `gh` is available you may read a PR's head branch (`gh api repos/{owner}/{repo}/pulls/{n}`)
+   to pair them. Read only; never comment or change anything.
+3. Show at most eight features, largest cost first: name, ship date, and cost **with its label**:
+   measured, `~estimated (range)`, or unknown. Never add estimates to measured cost, and never
+   present an estimate as a measurement. Say where transcripts start ("anything before
+   2026-11-03 is estimated or unknown").
+4. Ask which ones they'd still question: features that cost maintenance, confuse users, or that
+   nobody has checked. Not everything needs a bet.
+5. For each pick, draft and confirm, one question at a time: what it was meant to do (the
+   hypothesis, in hindsight, and say so), the one metric that shows it earns its keep **now**,
+   the bar to keep it, the kill line, a guardrail, and the policy check. Then:
+   `aikyu-bets open --retro --from <unit> [--from <unit> ...] --title ... --hypothesis ... --metric ... --threshold ... --kill-at ... --guardrail ... --limit ... --policy-ok <ids>`.
+   Leave out `--p` and don't offer an AI forecast: the result may already be visible, so there's
+   nothing honest to forecast. The review date defaults to today.
+6. Then it's an ordinary review: record a recent reading (`--from` the start of the window you
+   measured), `review`, and ask for the decision.
+7. Close with two things: retro bets build the cost ledger, not the track record, so open forward
+   bets from now on; and if `aikyu-bets doctor` warns about `cleanupPeriodDays`, suggest
+   `"cleanupPeriodDays": 365` in `~/.claude/settings.json` (it's their file: offer, don't edit).
 
 ## At session start
 

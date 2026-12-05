@@ -2,7 +2,7 @@
 // init → open → live → record → review (memo checked) → decide → report.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
@@ -122,4 +122,63 @@ test("extend once, then a second extension needs --force", () => {
   assert.match(go(["review", "y"], "2026-12-21"), /INCONCLUSIVE → recommends iterate/);
   assert.match(go(["decide", "y", "extend", "--review", "2027-01-15", "--why", "again"], "2026-12-21", 1), /--force/);
   go(["decide", "y", "extend", "--review", "2027-01-15", "--why", "holiday traffic will tell us", "--force"], "2026-12-21");
+});
+
+test("backfill: history finds shipped work and its cost; a retro bet reviews it without touching calibration", () => {
+  const r3 = realpathSync(mkdtempSync(join(tmpdir(), "bets-retro-")));
+  const tx = mkdtempSync(join(tmpdir(), "bets-retro-tx-"));
+  const go = (args: string[], today: string, expect = 0) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r3, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: tx, AIKYU_BETS_NO_CACHE: "1" } });
+    assert.equal(r.status, expect, `aikyu-bets ${args.join(" ")}\n${r.stdout}${r.stderr}`);
+    return r.stdout + r.stderr;
+  };
+  const git = (args: string[], when: string) => execFileSync("git", args, { cwd: r3, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+  git(["init", "-q", "-b", "main"], "2026-10-01T12:00:00Z");
+  writeFileSync(join(r3, "app.txt"), "a\n");
+  git(["add", "."], "2026-10-01T12:00:00Z");
+  git(["commit", "-qm", "Initial"], "2026-10-01T12:00:00Z");
+  git(["checkout", "-qb", "feat/search"], "2026-11-09T12:00:00Z");
+  writeFileSync(join(r3, "search.txt"), "s\n".repeat(30));
+  git(["add", "."], "2026-11-09T12:00:00Z");
+  git(["commit", "-qm", "Search box"], "2026-11-09T12:00:00Z");
+  git(["checkout", "-q", "main"], "2026-11-10T12:00:00Z");
+  git(["merge", "-q", "--no-ff", "feat/search", "-m", "Merge branch 'feat/search'"], "2026-11-10T12:00:00Z");
+  // One session on the branch: 2 calls, 100,000 output tokens each at the test price of $10/M = $2.00.
+  mkdirSync(join(tx, "-r3"));
+  const line = (i: number) => JSON.stringify({ type: "assistant", timestamp: `2026-11-09T10:0${i}:00.000Z`, sessionId: "srch", cwd: r3, gitBranch: "feat/search", isSidechain: false, uuid: `u${i}`, requestId: `r${i}`, message: { id: `m${i}`, model: "model-a", role: "assistant", content: [{ type: "text" }], usage: { input_tokens: 0, output_tokens: 100000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
+  writeFileSync(join(tx, "-r3", "srch.jsonl"), [line(0), line(1)].join("\n") + "\n");
+  go(["init"], "2026-12-05");
+  writeFileSync(join(r3, ".bets", "pricing.yaml"), readFileSync(join(FIX, "pricing.test.yaml")));
+  const h = JSON.parse(go(["history", "--json", "--days", "400"], "2026-12-05"));
+  const u = h.units.find((x: { id: string }) => x.id === "branch:feat/search");
+  assert.equal(u.shipped_at, "2026-11-10");
+  assert.equal(u.lines_changed, 30);
+  assert.equal(u.effort.cost_usd, 2);
+  assert.match(go(["history", "--days", "400"], "2026-12-05"), /branch:feat\/search\s+2026-11-10\s+Search box\s+30\s+\$2\.00/);
+
+  const base = ["open", "--retro", "--id", "search", "--title", "Search", "--hypothesis", "People find cards faster.", "--metric", "search_users_7d",
+    "--kind", "count", "--threshold", "50", "--kill-at", "10", "--guardrail", "p75_ms", "--guardrail-kind", "mean", "--limit", "800", "--policy-ok", "consent,regulated-claims"];
+  assert.match(go([...base, "--from", "branch:feat/search", "--p", "0.5"], "2026-12-05", 1), /no prediction/);
+  assert.match(go([...base, "--from", "branch:nope"], "2026-12-05", 1), /No history unit "branch:nope"/);
+  assert.match(go([...base, "--from", "branch:feat/search"], "2026-12-05"), /Opened retro bet search for work shipped 2026-11-10.*\$2\.00/s);
+  assert.match(go([...base, "--id", "search2", "--from", "branch:feat/search"], "2026-12-05", 1), /Already in a retro bet: search/);
+  assert.match(go(["ai-predict", "search", "--p", "0.4", "--model", "m"], "2026-12-05", 1), /retro bet/);
+  assert.match(go(["show", "search"], "2026-12-05"), /retro bet \(shipped 2026-11-10, from branch:feat\/search\), no prediction.*\$2\.00/s);
+  const bet = YAML.parse(readFileSync(join(r3, ".bets", "bets", "search.yaml"), "utf8"));
+  assert.deepEqual([bet.origin, bet.prediction, bet.status, bet.live_at, bet.links.branches], ["retro", null, "live", "2026-11-10", []]);
+
+  go(["record", "search", "--metric", "search_users_7d", "--value", "4", "--n", "300", "--method", "manual", "--from", "2026-11-28"], "2026-12-05");
+  go(["record", "search", "--metric", "p75_ms", "--value", "420", "--n", "300", "--method", "manual", "--from", "2026-11-28"], "2026-12-05");
+  const review = go(["review", "search"], "2026-12-05");
+  assert.match(review, /MISS → recommends kill/);
+  assert.match(readFileSync(join(r3, ".bets", "reviews", "search-2026-12-05.md"), "utf8"), /Retro bet: opened after the feature shipped/);
+  go(["decide", "search", "kill", "--why", "Nobody searches."], "2026-12-05");
+
+  const report = JSON.parse(go(["report", "--format", "json"], "2026-12-05"));
+  assert.deepEqual([report.resolved, report.brier, report.spend_on_killed_usd], [0, null, 2]);
+  assert.deepEqual(report.retro, { bets: 1, measured_cost_usd: 2, estimated_cost_usd: 0, estimated_low_usd: 0, estimated_high_usd: 0 });
+  assert.match(go(["report", "--out", "r.html"], "2026-12-05"), /Wrote r\.html/);
+  const html = readFileSync(join(r3, "r.html"), "utf8");
+  assert.match(html, /↺ Search/);
+  assert.doesNotMatch(html, /<script[^>]+src=|<link |https?:\/\/(?!github)/);
 });

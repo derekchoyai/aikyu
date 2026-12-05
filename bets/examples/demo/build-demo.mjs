@@ -3,7 +3,7 @@
 // show what a few months of bets look like. Run from bets/: node examples/demo/build-demo.mjs
 
 import { spawnSync, execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,12 +11,31 @@ import YAML from "yaml";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "..", "..", "dist", "cli.js");
-const repo = mkdtempSync(join(tmpdir(), "kudos-"));
+const repo = realpathSync(mkdtempSync(join(tmpdir(), "kudos-")));
 const home = mkdtempSync(join(tmpdir(), "kudos-home-"));
-execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+const tx = mkdtempSync(join(tmpdir(), "kudos-tx-"));
+
+// A feature that shipped before Kudos Cards used bets: a merged branch, plus the agent sessions
+// that built it (synthetic transcripts: 12 calls × 100,000 output tokens on claude-opus-5-5).
+const git = (args, when) => execFileSync("git", args, { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "sam", GIT_AUTHOR_EMAIL: "sam@example.com", GIT_COMMITTER_NAME: "sam", GIT_COMMITTER_EMAIL: "sam@example.com" } });
+git(["init", "-q", "-b", "main"], "2026-06-01T12:00:00Z");
+writeFileSync(join(repo, "app.txt"), "kudos\n");
+git(["add", "."], "2026-06-01T12:00:00Z");
+git(["commit", "-qm", "Kudos Cards v1"], "2026-06-01T12:00:00Z");
+git(["checkout", "-qb", "feat/gift-wrap"], "2026-07-14T12:00:00Z");
+writeFileSync(join(repo, "gift-wrap.txt"), "unwrap\n".repeat(640));
+git(["add", "."], "2026-07-14T12:00:00Z");
+git(["commit", "-qm", "Animated gift wrap when a card is opened\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"], "2026-07-14T12:00:00Z");
+git(["checkout", "-q", "main"], "2026-07-20T12:00:00Z");
+git(["merge", "-q", "--no-ff", "feat/gift-wrap", "-m", "Merge branch 'feat/gift-wrap'"], "2026-07-20T12:00:00Z");
+mkdirSync(join(tx, "-kudos"));
+writeFileSync(join(tx, "-kudos", "gift-wrap-session.jsonl"), Array.from({ length: 12 }, (_, i) => JSON.stringify({
+  type: "assistant", timestamp: `2026-07-1${4 + Math.floor(i / 4)}T10:${String(i * 3).padStart(2, "0")}:00.000Z`, sessionId: "demo-gift-wrap", cwd: repo, gitBranch: "feat/gift-wrap",
+  isSidechain: false, uuid: `gw${i}`, requestId: `gwr${i}`, message: { id: `gwm${i}`, model: "claude-opus-5-5", role: "assistant", content: [{ type: "text" }], usage: { input_tokens: 0, output_tokens: 100000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+})).join("\n") + "\n");
 
 function cli(today, ...args) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(repo, "none") } });
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: tx, AIKYU_BETS_NO_CACHE: "1" } });
   if (r.status !== 0) throw new Error(`${args.join(" ")}\n${r.stdout}${r.stderr}`);
   return r.stdout;
 }
@@ -83,9 +102,20 @@ effort("slack-share", 14.1, 120, 3);
 effort("video-cards", 22.5, 180, 4);
 cli("2026-11-20", "note", "slack-share", "Two customers asked for Teams sharing instead of Slack.");
 
+// Backfill: review a feature that shipped before bets, from git history plus the transcripts left.
+console.log(cli("2026-12-01", "history", "--days", "365"));
+cli("2026-12-01", "open", "--retro", "--id", "gift-wrap", "--from", "branch:feat/gift-wrap", "--title", "Animated gift wrap",
+  "--hypothesis", "An unwrap animation makes getting a card feel special, so more recipients reply.",
+  "--metric", "reply_rate_7d", "--threshold", "0.2", "--kill-at", "0.12", "--guardrail", "load_time_p75_s", "--guardrail-kind", "mean", "--limit", "2.5", ...ok);
+cli("2026-12-01", "record", "gift-wrap", "--metric", "reply_rate_7d", "--value", "0.11", "--n", "900", "--baseline", "0.12", "--method", "before_after", "--from", "2026-11-01", "--source", "demo (synthetic)");
+cli("2026-12-01", "record", "gift-wrap", "--metric", "load_time_p75_s", "--value", "2.9", "--n", "900", "--method", "before_after", "--from", "2026-11-01", "--source", "demo (synthetic)");
+cli("2026-12-01", "review", "gift-wrap");
+cli("2026-12-01", "decide", "gift-wrap", "kill", "--why", "Cards open slower and nobody replies more. It was fun to build.", "--by", "sam");
+
 const out = join(here, ".bets");
 rmSync(out, { recursive: true, force: true });
 cpSync(join(repo, ".bets"), out, { recursive: true });
 writeFileSync(join(here, "report.md"), cli("2026-12-03", "report"));
+cli("2026-12-03", "report", "--out", join(here, "report.html"));
 console.log(cli("2026-12-03", "list"));
 console.log(readFileSync(join(here, "report.md"), "utf8"));

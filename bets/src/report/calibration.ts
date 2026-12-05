@@ -7,14 +7,16 @@
 //   base-rate ref = h(1-h): what always predicting your own hit rate h would score
 //   overconfidence= mean(p) - hit rate (positive = overconfident)
 //   buckets       = [0.05,0.35) [0.35,0.65) [0.65,0.95]: mean p vs actual hit rate
-//   cost per kept = total agent cost of every bet in scope / bets decided keep
+//   cost per kept = total measured agent cost of every bet in scope / bets decided keep
+//   retro bets    = backfilled for shipped features: their measured cost counts above, their
+//                   estimated cost is reported separately, and they never enter calibration
 //   time to decide= median days from review date to decision
 //   discipline    = share of reviews done within 7 days of the review date then in force
 //   agreement     = share of decisions that matched the recommendation on record
 //   you vs AI     = over resolved bets that also have a blind AI forecast: each side's Brier
 //                   score, and who was closer per bet (|p - o|, ties counted separately)
 
-import type { Bet } from "../model/types.js";
+import type { Bet, DecisionValue, Outcome, Status } from "../model/types.js";
 import { addDays } from "../review/evaluate.js";
 import { totals } from "../effort/rollup.js";
 
@@ -28,6 +30,29 @@ export interface VsAi {
   ai_closer: number;
   ties: number;
   by_model: { model: string; n: number; brier: number | null }[];
+}
+
+/** One line per bet. The AI forecast appears only once it has been revealed by a due review. */
+export interface BetRow {
+  id: string;
+  title: string;
+  status: Status;
+  origin: "forward" | "retro";
+  review_date: string;
+  prediction: number | null;
+  ai_prediction: { p: number; model: string } | null;
+  ai_sealed: boolean;
+  outcome: Outcome | null;
+  decision: DecisionValue | null;
+  cost_usd: number;
+  /** Retro bets only: estimated cost of work whose transcripts were gone. Not in cost_usd. */
+  estimated_usd: number | null;
+  unpriced_models: string[];
+}
+
+/** Revealed by the first review that was due (an early "not due yet" review doesn't count), or a decision. */
+export function aiRevealed(bet: Bet): boolean {
+  return bet.reviews.some((r) => r.recommendation !== null) || bet.decision !== null;
 }
 
 export interface Report {
@@ -51,6 +76,9 @@ export interface Report {
   review_discipline: { reviews: number; on_time: number; share: number | null; overdue: string[] };
   decision_agreement: { decisions: number; matched: number; share: number | null };
   vs_ai: VsAi;
+  /** Bets backfilled for features that already shipped. Their cost counts; they never count toward calibration. */
+  retro: { bets: number; measured_cost_usd: number; estimated_cost_usd: number; estimated_low_usd: number; estimated_high_usd: number };
+  rows: BetRow[];
 }
 
 export function vsAi(resolved: { prediction: number; ai: { p: number; model: string } | null; hit: boolean }[]): VsAi {
@@ -95,8 +123,11 @@ export function brier(pairs: { p: number; hit: boolean }[]): number | null {
 export function buildReport(all: Bet[], opts: { today: string; since?: string | null; owner?: string | null }): Report {
   const bets = all.filter((b) => (!opts.since || b.created_at.slice(0, 10) >= opts.since) && (!opts.owner || b.owner === opts.owner));
   const latest = (b: Bet) => b.reviews[b.reviews.length - 1];
-  const resolved = bets.filter((b) => { const o = latest(b)?.outcome; return o === "hit" || o === "miss" || o === "guardrail_breach"; });
-  const pairs = resolved.map((b) => ({ p: b.prediction, hit: latest(b)!.outcome === "hit" }));
+  // Retro bets have no prediction made before the outcome, so calibration uses forward bets only.
+  const resolved = bets.filter((b) => { const o = latest(b)?.outcome; return b.origin !== "retro" && b.prediction !== null && (o === "hit" || o === "miss" || o === "guardrail_breach"); });
+  const pairs = resolved.map((b) => ({ p: b.prediction!, hit: latest(b)!.outcome === "hit" }));
+  const retro = bets.filter((b) => b.origin === "retro");
+  const est = (k: "cost_usd" | "low_usd" | "high_usd") => round(retro.reduce((s, b) => s + (b.retro?.estimate?.[k] ?? 0), 0), 2);
   const hits = pairs.filter((x) => x.hit).length;
   const hitRate = resolved.length ? hits / resolved.length : null;
 
@@ -143,6 +174,17 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
     median_days_to_decision: median(decided.map((b) => days(b.review_date, b.decided_at!))),
     review_discipline: { reviews: reviews.length, on_time: onTime, share: reviews.length ? round(onTime / reviews.length) : null, overdue },
     decision_agreement: { decisions: withRec.length, matched, share: withRec.length ? round(matched / withRec.length) : null },
-    vs_ai: vsAi(resolved.map((b) => ({ prediction: b.prediction, ai: b.ai_prediction ?? null, hit: latest(b)!.outcome === "hit" }))),
+    vs_ai: vsAi(resolved.map((b) => ({ prediction: b.prediction!, ai: b.ai_prediction ?? null, hit: latest(b)!.outcome === "hit" }))),
+    retro: { bets: retro.length, measured_cost_usd: round(retro.reduce((s, b) => s + cost(b), 0), 2), estimated_cost_usd: est("cost_usd"), estimated_low_usd: est("low_usd"), estimated_high_usd: est("high_usd") },
+    rows: bets.map((b) => {
+      const t = totals(b.effort.sessions);
+      const shown = b.ai_prediction && aiRevealed(b) ? { p: b.ai_prediction.p, model: b.ai_prediction.model } : null;
+      return {
+        id: b.id, title: b.title, status: b.status, origin: b.origin ?? "forward", review_date: b.review_date, prediction: b.prediction,
+        ai_prediction: shown, ai_sealed: !!b.ai_prediction && !shown,
+        outcome: latest(b)?.outcome ?? null, decision: b.decision?.value ?? null,
+        cost_usd: round(t.cost_usd, 2), estimated_usd: b.retro?.estimate?.cost_usd ?? null, unpriced_models: t.unpriced_models,
+      };
+    }),
   };
 }

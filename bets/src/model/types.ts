@@ -6,6 +6,8 @@ export type Method = "experiment" | "flag_comparison" | "before_after" | "manual
 export type Status = "draft" | "open" | "live" | "in_review" | "decided";
 export type Outcome = "hit" | "miss" | "guardrail_breach" | "inconclusive";
 export type DecisionValue = "keep" | "iterate" | "kill" | "extend";
+/** forward: opened before the work. retro: backfilled for a feature that already shipped. */
+export type Origin = "forward" | "retro";
 
 export interface MetricSpec {
   name: string;
@@ -105,6 +107,24 @@ export interface AiPrediction {
   at: string;
 }
 
+/** A cost estimate for work whose transcripts are gone. Never mixed into measured cost. */
+export interface CostEstimate {
+  cost_usd: number;
+  low_usd: number;
+  high_usd: number;
+  basis: string;
+}
+
+/** Where a retro bet came from: the history units it groups, frozen when it was opened. */
+export interface RetroInfo {
+  units: string[];
+  shipped_at: string;
+  lines_changed: number | null;
+  ai_marked: boolean;
+  /** Estimated cost of the units that had no transcripts left. */
+  estimate: CostEstimate | null;
+}
+
 export interface Bet {
   id: string;
   title: string;
@@ -112,14 +132,17 @@ export interface Bet {
   owner: string;
   created_at: string;
   status: Status;
+  /** Defaults to forward. Retro bets have no prediction and never count toward calibration. */
+  origin: Origin;
+  retro: RetroInfo | null;
   hypothesis: string;
   primary_metric: PrimaryMetric;
   guardrail: GuardrailMetric;
   window_days: number;
   review_date: string;
   kill_rule: string;
-  /** Probability 0.05–0.95 that the primary metric hits without breaching the guardrail. */
-  prediction: number;
+  /** Probability 0.05–0.95 that the primary metric hits without breaching the guardrail. Null for retro bets. */
+  prediction: number | null;
   ai_prediction: AiPrediction | null;
   links: {
     branches: string[];

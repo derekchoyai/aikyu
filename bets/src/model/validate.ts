@@ -49,6 +49,7 @@ const DIRS = ["increase", "decrease"] as const;
 export const STATUSES = ["draft", "open", "live", "in_review", "decided"] as const;
 export const METHODS = ["experiment", "flag_comparison", "before_after", "manual"] as const;
 export const DECISIONS = ["keep", "iterate", "kill", "extend"] as const;
+export const ORIGINS = ["forward", "retro"] as const;
 export const OUTCOMES = ["hit", "miss", "guardrail_breach", "inconclusive"] as const;
 
 function metric(c: Checker, m: Obj, path: string): void {
@@ -85,7 +86,20 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
   }
   if (c.req(b, "window_days", "number") && ((b.window_days as number) < 1 || !Number.isInteger(b.window_days))) c.problems.push("window_days must be a whole number of days, at least 1");
   if (c.req(b, "review_date", "string")) c.date(b, "review_date");
-  if (c.req(b, "prediction", "number")) {
+  if (b.origin != null) c.oneOf(b, "origin", ORIGINS);
+  if (b.origin === "retro") {
+    if (b.prediction != null) c.problems.push("a retro bet has no prediction (prediction: null): the outcome may already be visible");
+    if (b.ai_prediction != null) c.problems.push("a retro bet has no AI forecast (ai_prediction: null)");
+    if (!isObj(b.retro)) c.problems.push("a retro bet needs retro: { units, shipped_at, lines_changed, ai_marked, estimate }");
+    else {
+      c.req(b.retro, "units", "array", "retro.");
+      if (c.req(b.retro, "shipped_at", "string", "retro.")) c.date(b.retro as Obj, "shipped_at", "retro.");
+      if (b.retro.estimate != null) {
+        if (!isObj(b.retro.estimate)) c.problems.push("retro.estimate must be a mapping or null");
+        else for (const k of ["cost_usd", "low_usd", "high_usd"]) c.req(b.retro.estimate, k, "number", "retro.estimate.");
+      }
+    }
+  } else if (c.req(b, "prediction", "number")) {
     const p = b.prediction as number;
     if (p < 0.05 || p > 0.95) c.problems.push(`prediction must be between 0.05 and 0.95 (got ${p})`);
   }
@@ -135,6 +149,8 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
   b.effort ??= { updated_at: null, sessions: {} };
   b.decision ??= null;
   b.ai_prediction ??= null;
+  b.origin ??= "forward";
+  b.retro ??= null;
   b.decided_at ??= null;
   b.live_at ??= null;
   return b as unknown as Bet;

@@ -105,13 +105,19 @@ $ aikyu-bets report
 |----------|------|-----------------|--------------|
 | 65-95%   | 3    | 75%             | 33%          |
 
-| Agent spend, all bets (API-equivalent) | $179.90 |
-| Cost per kept bet                      | $179.90 |
-| Spend on killed bets                   | $71.10  |
+| Agent spend, all bets (API-equivalent) | $203.90 |
+| Cost per kept bet                      | $203.90 |
+| Spend on killed bets                   | $95.10  |
 ```
 
 One feature in six earned its place, and this builder's confident calls hit a third of the time.
 That's normal, and it's exactly what's worth knowing.
+
+The same record as one page you can open, attach or publish: `aikyu-bets report --out
+track-record.html`. It's a single self-contained file, with no server, no network calls and no
+build step, and it has light and dark modes. Every chart also has a table view.
+
+![The demo track record as an HTML page: headline numbers, each forecast against its outcome, calibration, and spend per bet](docs/report.png)
 
 ## You vs the AI
 
@@ -135,6 +141,55 @@ On 6 resolved bet(s), an AI made its own forecast without seeing yours.
 Maybe you are: you know your users, and it doesn't. Maybe it's better calibrated, because it
 isn't in love with your idea. Either answer is worth knowing, and it's only knowable if both
 forecasts were written down blind, before the results.
+
+## Already shipped? Start from your history
+
+Most repos weren't started with bets. `aikyu-bets history` reads what already landed on your
+default branch and joins it with the Claude Code transcripts still on your machine:
+
+```text
+$ aikyu-bets history
+
+unit                   shipped     title                                     lines  AI   agent cost
+---------------------  ----------  ----------------------------------------  -----  ---  ----------
+branch:feat/gift-wrap  2026-07-20  Animated gift wrap when a card is opened  640    yes  $24.00
+commit:9f3c2e1         2026-05-02  Add CSV export (#31)                      212    yes  ~$5.30
+commit:1a2b3c4         2026-04-11  Initial app                               5494        unknown
+```
+
+*(Illustrative.)* Each row is labelled by how its cost is known:
+
+- **Measured.** A merged branch counts the sessions on that branch. A squash merge or work done
+  straight on `main` counts the calls made on the default branch in the 72 hours before that
+  commit, since the previous one.
+- **Estimated (`~`).** This covers older work whose transcripts are gone: lines changed × *your
+  own* cost per changed line in this repo. The rate is the median over at least five measured
+  units, and the range covers the middle half. Only commits with an AI co-author trailer get an
+  estimate. Estimates are never added to measured cost.
+- **Unknown.** Shown as "unknown", never guessed.
+
+Pick the features you'd still question and open a **retro bet**:
+`aikyu-bets open --retro --from branch:feat/gift-wrap --title … --metric … --threshold … --kill-at …`.
+It counts as live from the day the feature shipped, can be reviewed today, and ends in keep,
+iterate or kill like any other bet. It has **no prediction** and never counts toward calibration,
+because you can't forecast something you can already see. Its cost still counts.
+
+In Claude Code, say *"backfill bets for this repo"*. The skill groups commits into features with
+you (pairing a squash commit with the branch it came from, for example) and drafts the bar each
+feature has to clear to stay.
+
+The honest limit is that Claude Code deletes transcripts after 30 days by default. Set
+`"cleanupPeriodDays": 365` in `~/.claude/settings.json` today. `aikyu-bets doctor` checks it.
+
+**Other places agent cost can come from** (checked 2026-12-05):
+
+| Source | What it gives | Ties to a feature? |
+|---|---|---|
+| Claude Code transcripts (what this reads) | Every call's tokens, model, session, `gitBranch`, `cwd` | Yes: by branch, repo and time |
+| [Claude Code OpenTelemetry](https://code.claude.com/docs/en/monitoring-usage) (`CLAUDE_CODE_ENABLE_TELEMETRY=1`) | `claude_code.cost.usage` and `claude_code.token.usage` metrics, per-request `api_request` events with `session.id`, and the repo with `OTEL_METRICS_INCLUDE_REPOSITORY=true` | Partly. Metrics carry no branch, so join on session id. The best route for a team going forward. |
+| [Claude Code Analytics API](https://platform.claude.com/docs/en/manage-claude/claude-code-analytics-api) (admin key) | Per user per day: sessions, lines, commits, PRs, estimated cost by model | No repo or branch. Covers API-key usage, not subscription sign-ins |
+| Codex CLI (`~/.codex/sessions/**/rollout-*.jsonl`) | Token counts, plus the session's git branch and repo | Yes, but no prices. Not read yet; it would plug in as another `EffortSource` |
+| Commit trailers ([`Co-Authored-By: Claude …`](https://code.claude.com/docs/en/settings-reference#attribution)) | Which commits an agent helped write | No cost. Used to decide what to estimate |
 
 ## Install
 
@@ -169,8 +224,10 @@ skill will run the queries and record the results for you.
 | Command | Does |
 |---|---|
 | `aikyu-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
+| `aikyu-bets history [--days 180] [--ref main] [--all] [--json]` | What already shipped on the default branch, and what the agent spent on it. Works before `init`. |
 | `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
 | `aikyu-bets open --title … --hypothesis … --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch |
+| `aikyu-bets open --retro --from <unit> [--from <unit>] … (no --p)` | Backfills a bet for a shipped feature, with its measured (and estimated) cost frozen in |
 | `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction) |
 | `aikyu-bets ai-predict <id> --p 0.4 --model m [--why "…"]` | Seals an AI forecast; only before the bet goes live, only once, never printed back |
 | `aikyu-bets status` | The bet on this branch, and its effort so far |
@@ -180,7 +237,7 @@ skill will run the queries and record the results for you.
 | `aikyu-bets note <id> "text"` | Adds qualitative feedback (never changes the outcome) |
 | `aikyu-bets review <id> [--memo-file f] [--json]` | Evaluates, recommends, writes `.bets/reviews/<id>-<date>.md` |
 | `aikyu-bets decide <id> keep\|iterate\|kill\|extend --why "…"` | Records a person's decision |
-| `aikyu-bets report [--since d] [--owner o] [--format md\|json]` | Track record |
+| `aikyu-bets report [--since d] [--owner o] [--format md\|json\|html] [--out file]` | Track record, as markdown, JSON or one self-contained HTML page |
 | `aikyu-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
 
 Exit codes: 0 success, 1 user error (the message says how to fix it), 2 I/O failure.
@@ -237,10 +294,11 @@ No API key is needed for any of this.
 | Brier score | mean of (p − o)², o = 1 for a hit. 0.25 is what always saying 50% scores. Also shown: what always predicting your own hit rate would score. |
 | Calibration | predictions bucketed 5–34%, 35–64%, 65–95%: mean prediction vs. actual hit rate |
 | Overconfidence | mean prediction − hit rate |
-| Cost per kept bet | total agent cost of all bets ÷ bets decided keep |
+| Cost per kept bet | total measured agent cost of all bets ÷ bets decided keep |
 | Spend on killed bets | agent cost of bets decided kill |
 | Review discipline | share of reviews done within 7 days of the review date; overdue bets |
 | Decision agreement | share of decisions matching the recommendation (shown, not scored) |
+| Retro bets | measured cost counts in every cost line; estimated cost is reported separately; excluded from every calibration measure |
 
 | You vs the AI | over resolved bets that have a blind AI forecast: each side's Brier score, and who was closer per bet by \|p − o\| |
 
@@ -257,7 +315,7 @@ you really are. That's the number to watch.
 
 | | |
 |---|---|
-| **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. |
+| **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. For `history`, also `git log` of the default branch (subjects, dates, line counts, trailers). |
 | **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, and `events.jsonl`, an append-only log of every action and who took it. |
 | **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast. Delete it any time. |
 | **Network** | None. v0.1 makes no network calls at all. |
@@ -282,13 +340,17 @@ you really are. That's the number to watch.
 - **The transcript format isn't a public contract.** It was checked on 2026-12-03. If Claude
   Code changes it, `aikyu-bets doctor` is the first place it will show.
 - **Effort is Claude Code only**, on linked branches. Your own time is self-reported at decision.
+- **History estimates are rough.** Lines changed is a weak proxy: a one-line fix can take an
+  hour of agent time. Estimates come as a range, are kept apart from measured cost, and are only
+  made from your own repo's rate.
 
 ## Roadmap
 
 - v0.2: direct PostHog adapter (HogQL through the query API, flag comparison and before/after,
   rate-limit aware); `bets_*` tools in [AIKyu's MCP server](../mcp) for Claude Desktop.
-- Later: effort sources for other agents (the `EffortSource` interface is there), and a GitHub
-  Action that comments the bet and its running cost on a feature's pull request.
+- Later: effort sources for other agents (Codex first: its logs carry branch and tokens) and
+  OpenTelemetry for teams; a GitHub Action that comments the bet and its running cost on a
+  feature's pull request.
 
 Team dashboards and cross-repo benchmarks are out of scope. Single-repo memory is open; anything
 aggregate belongs elsewhere.

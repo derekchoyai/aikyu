@@ -105,3 +105,34 @@ test("vs AI: ties, unpaired bets ignored, models split", () => {
 test("no AI section without paired bets", () => {
   assert.doesNotMatch(renderReport(buildReport(bets, { today: "2026-12-12" })), /You vs the AI/);
 });
+
+test("HTML report: self-contained, escapes titles, never shows a sealed AI forecast", async () => {
+  const { renderHtml } = await import("../src/report/html.js");
+  const sealed = makeBet({ id: "s", title: "<img src=x onerror=alert(1)>", ai_prediction: { p: 0.123, model: "model-z", rationale: null, at: "2026-11-01T00:00:00Z" }, effort: { updated_at: null, sessions: sess(7) } });
+  const r = buildReport([...bets, sealed], { today: "2026-12-10" });
+  assert.equal(r.rows.find((x) => x.id === "s")!.ai_prediction, null);
+  assert.equal(r.rows.find((x) => x.id === "s")!.ai_sealed, true);
+  const html = renderHtml(r, { version: "test" });
+  assert.match(html, /^<!DOCTYPE html>/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html, /<img src=x/);
+  assert.doesNotMatch(html, /12%|0\.123|model-z/);
+  assert.doesNotMatch(html, /<script[^>]+src=|<link |@import|url\(/);
+  assert.match(html, /Content-Security-Policy/);
+  // Every chart has a table twin.
+  assert.equal((html.match(/<details class="table-view">/g) ?? []).length, 3);
+});
+
+test("retro bets count toward cost but never toward calibration", () => {
+  const retro = resolved("r", 0.5, "miss", "kill", "kill", 100, "2026-12-04");
+  retro.origin = "retro";
+  retro.prediction = null;
+  retro.retro = { units: ["branch:feat/r"], shipped_at: "2026-06-01", lines_changed: 400, ai_marked: true, estimate: { cost_usd: 8, low_usd: 6, high_usd: 12, basis: "b" } };
+  const r = buildReport([...bets, retro], { today: "2026-12-10" });
+  assert.equal(r.resolved, 4);
+  assert.equal(r.brier, 0.125);
+  assert.equal(r.total_agent_cost_usd, 205);
+  assert.equal(r.spend_on_killed_usd, 150);
+  assert.deepEqual(r.retro, { bets: 1, measured_cost_usd: 100, estimated_cost_usd: 8, estimated_low_usd: 6, estimated_high_usd: 12 });
+  assert.match(renderReport(r), /1 retro bet\(s\).*\$100\.00 measured, plus an estimated \$8\.00 \(range \$6\.00 to \$12\.00\)/);
+});

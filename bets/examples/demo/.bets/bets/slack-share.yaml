@@ -3,6 +3,8 @@ title: Share a card to Slack
 owner: sam
 created_at: 2026-09-15T12:00:00.000Z
 status: live
+origin: forward
+retro: null
 hypothesis: Cards shared to Slack will bring in new senders.
 primary_metric:
   name: new_senders_from_share_30d

@@ -3,6 +3,8 @@ title: Chip in for a group gift
 owner: sam
 created_at: 2026-08-18T12:00:00.000Z
 status: decided
+origin: forward
+retro: null
 hypothesis: Letting a group pool money for a gift card will raise revenue per card.
 primary_metric:
   name: gift_attach_rate

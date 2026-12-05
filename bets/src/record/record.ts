@@ -52,7 +52,7 @@ export const RECORD_RULES = [
 
 const norm = (s: string) => s.replace(/[>*_`]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 
-function sectionText(md: string, name: string): string | null {
+export function sectionText(md: string, name: string): string | null {
   const lines = md.split("\n");
   const start = lines.findIndex((l) => l.trim().toLowerCase() === `## ${name.toLowerCase()}`);
   if (start < 0) return null;

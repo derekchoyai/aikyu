@@ -5,7 +5,7 @@ recommendation: extend
 prediction: 0.55
 ai_prediction:
   p: 0.4
-  model: claude-opus-5-5
+  model: demo-model
   rationale: Synthetic demo forecast.
 review_date: 2026-10-15
 window_days: 21
@@ -54,7 +54,7 @@ memo_source: template
 
 # Review: Share a card to Slack
 
-Prediction at open: 55% (blind AI forecast, claude-opus-5-5: 40%). Outcome: **inconclusive**. Recommendation: **extend**.
+Prediction at open: 55% (blind AI forecast, demo-model: 40%). Outcome: **inconclusive**. Recommendation: **extend**.
 
 **Result.** The bet is inconclusive: new_senders_from_share_30d = 46 against a threshold of 40 (baseline 0, n = 46, method flag_comparison). Guardrail spam_reports = 1.
 

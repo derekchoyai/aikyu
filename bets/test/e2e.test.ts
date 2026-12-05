@@ -216,6 +216,40 @@ test("backfill: history finds shipped work and its cost; a retro bet reviews it 
   assert.match(searchRec, /`search\.txt` \(added\)/);
   assert.match(searchRec, /opened after the feature shipped/);
 
+  // The record is read back: by file (for an agent about to edit it) and by idea (before a new bet).
+  assert.match(searchRec, /^files:\n  - search\.txt$/m);
+  const ctx = JSON.parse(go(["context", "search.txt", "--json"], "2026-12-05"));
+  assert.deepEqual(ctx.bets, ["search"]);
+  assert.match(ctx.note, /search\.txt is part of the feature "Search" \(bet search, decided: kill\)/);
+  assert.match(ctx.note, /removing it is expected/);
+  assert.equal(JSON.parse(go(["context", "app.txt", "--json"], "2026-12-05")).note, null);
+  assert.equal(JSON.parse(go(["context", "search.txt", "--json", "--skip", "search"], "2026-12-05")).note, null);
+  assert.match(go(["similar", "a search box so people can find old cards"], "2026-12-05"), /search: Search\s+kill\s+search, find, card\s+"Nobody searches\."/);
+  assert.match(go(["similar", "dark mode"], "2026-12-05"), /No earlier bet looks like this/);
+  const opened = go(["open", "--id", "find2", "--title", "Search again", "--hypothesis", "A better search box helps people find cards faster.", "--why", "Support still gets where-is-my-card tickets.", "--evidence", "observed",
+    "--metric", "search_users_7d", "--kind", "count", "--threshold", "50", "--kill-at", "10", "--guardrail", "p75_ms", "--guardrail-kind", "mean", "--limit", "800", "--p", "0.4", "--review", "2027-01-15", "--policy-ok", "consent,regulated-claims"], "2026-12-05");
+  assert.match(opened, /Looks like earlier bets: search \(kill: "Nobody searches\."\)/);
+
+  // The PreToolUse hook: tells the agent once per session, stays silent otherwise, never fails.
+  const bin = mkdtempSync(join(tmpdir(), "bets-bin-"));
+  writeFileSync(join(bin, "aikyu-bets"), `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`, { mode: 0o755 });
+  const hook = (file: string, session: string) => {
+    const r = spawnSync(process.execPath, [join(PKG, "hooks", "before-edit.mjs")], {
+      input: JSON.stringify({ session_id: session, cwd: r3, hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: file } }),
+      encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, AIKYU_HOME: home, AIKYU_BETS_TODAY: "2026-12-05", AIKYU_BETS_TRANSCRIPTS: tx },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const first = JSON.parse(hook(join(r3, "search.txt"), "s1"));
+  assert.equal(first.hookSpecificOutput.hookEventName, "PreToolUse");
+  assert.match(first.hookSpecificOutput.additionalContext, /part of the feature "Search"/);
+  assert.equal("permissionDecision" in first.hookSpecificOutput, false);
+  assert.equal(hook(join(r3, "search.txt"), "s1"), "", "once per session");
+  assert.match(hook(join(r3, "search.txt"), "s2"), /part of the feature/);
+  assert.equal(hook(join(r3, "app.txt"), "s3"), "");
+  assert.equal(hook(join(tmpdir(), "elsewhere.txt"), "s3"), "");
+
   const report = JSON.parse(go(["report", "--format", "json"], "2026-12-05"));
   assert.deepEqual([report.resolved, report.brier, report.spend_on_killed_usd], [0, null, 2]);
   assert.deepEqual(report.retro, { bets: 1, measured_cost_usd: 2, estimated_cost_usd: 0, estimated_low_usd: 0, estimated_high_usd: 0 });

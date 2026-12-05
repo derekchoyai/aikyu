@@ -220,6 +220,43 @@ The HTML report gathers every record into a feature catalogue, and the disciplin
 shipped bets that still lack one. For an existing repo, retro bets plus records are how the
 documentation gets caught up.
 
+**Records get read, not just written.** A doc nobody reads is a nicer graveyard, so two things
+read them:
+
+- **Your agent, before it changes a feature.** When Claude Code is about to edit a file that a
+  record lists, the plugin's hook adds a short note to its context, once per session: what the
+  feature is for and why, what it's judged on, what must not get worse, and what was decided. If
+  the change would alter any of that, the skill tells you before going ahead. Agents are good at
+  *what* to change; this is how they learn *why* the feature exists. The hook never blocks an
+  edit and is silent for files no record lists.
+
+  ```text
+  aikyu-bets feature record:
+
+  src/confetti.ts is part of the feature "Confetti when a card is opened" (bet confetti, decided: kill).
+  What it's for: A celebration animation will make recipients reply more often.
+  Why, in sam's words: Celebration makes people feel good, and people who feel good reply.
+  It's judged on reply_rate_7d (win at 0.2). Remove if reply_rate_7d is below 0.12 after 21 days with n >= 100.
+  Must not get worse: load_time_p75_s.
+  Decision: kill, "No lift, and it was a guess dressed as a feature."
+  It was killed, so removing it is expected. Don't build on it without asking the user.
+  ```
+
+- **You, before the next bet.** `aikyu-bets similar "<idea>"` finds earlier bets that share
+  rare words with a new idea (weighted so the words every bet uses count for little), and `open`
+  names any killed or iterated look-alike. The skill asks: "You killed confetti in September.
+  What's different this time?" It's a word match, not a judgment, so whether it's the same idea
+  is up to you.
+
+  ```text
+  $ aikyu-bets similar "Play a celebration animation when someone opens their card"
+
+  bet                                       state  shared words                  what was decided
+  ----------------------------------------  -----  ----------------------------  -----------------------------------------------------------------
+  confetti: Confetti when a card is opened  kill   celebration, animation, card  "No lift, and it was a guess dressed as a feature."
+  gift-wrap: Animated gift wrap             kill   animation, open, card         "Cards open slower and nobody replies more. It was fun to build."
+  ```
+
 ## Already shipped? Start from your history
 
 Most repos weren't started with bets. `aikyu-bets history` reads what already landed on your
@@ -284,6 +321,10 @@ Then add the skill to Claude Code as a plugin:
 /plugin install aikyu-bets@aikyu
 ```
 
+The plugin adds the skill and two quiet hooks: one mentions a due review at session start, and
+one gives the agent a feature's record before it edits that feature's files. Both need
+`aikyu-bets` on your `PATH`, and both stay silent when there's nothing to say.
+
 In your product repo:
 
 ```bash
@@ -316,6 +357,8 @@ skill will run the queries and record the results for you.
 | `aikyu-bets review <id> [--memo-file f] [--json]` | Evaluates, recommends, writes `.bets/reviews/<id>-<date>.md` |
 | `aikyu-bets decide <id> keep\|iterate\|kill\|extend --why "…" [--reasoning held\|partly\|wrong]` | Records a person's decision; `--reasoning` is required when the bet has a why |
 | `aikyu-bets doc <id> [--write file \| --template]` | Prints the facts for a feature record, or checks and saves one to `.bets/features/<id>.md` |
+| `aikyu-bets context <file>… [--json]` | Which feature a file belongs to, and what to know before changing it (the hook uses this) |
+| `aikyu-bets similar "<idea>" [--json]` | Earlier bets that look like a new idea, and what was decided |
 | `aikyu-bets report [--since d] [--owner o] [--format md\|json\|html] [--out file]` | Track record, as markdown, JSON or one self-contained HTML page |
 | `aikyu-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
 
@@ -399,7 +442,7 @@ you really are. That's the number to watch.
 |---|---|
 | **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. For `history`, also `git log` of the default branch (subjects, dates, line counts, trailers). |
 | **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. |
-| **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast. Delete it any time. |
+| **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast, and which feature notes the hook already showed in each session (pruned after a week). Delete it any time. |
 | **Network** | None. v0.1 makes no network calls at all. |
 | **Secrets** | Never in `.bets/`. `aikyu-bets doctor` warns if anything there looks like a key. |
 

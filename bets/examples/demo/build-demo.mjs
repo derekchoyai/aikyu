@@ -16,7 +16,7 @@ const home = mkdtempSync(join(tmpdir(), "kudos-home-"));
 const tx = mkdtempSync(join(tmpdir(), "kudos-tx-"));
 
 // A feature that shipped before Kudos Cards used bets: a merged branch, plus the agent sessions
-// that built it (synthetic transcripts: 12 calls × 100,000 output tokens on claude-opus-5-5).
+// that built it (synthetic transcripts: 12 calls × 100,000 output tokens on demo-model).
 const git = (args, when) => execFileSync("git", args, { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "sam", GIT_AUTHOR_EMAIL: "sam@example.com", GIT_COMMITTER_NAME: "sam", GIT_COMMITTER_EMAIL: "sam@example.com" } });
 git(["init", "-q", "-b", "main"], "2026-06-01T12:00:00Z");
 writeFileSync(join(repo, "app.txt"), "kudos\n");
@@ -25,13 +25,13 @@ git(["commit", "-qm", "Kudos Cards v1"], "2026-06-01T12:00:00Z");
 git(["checkout", "-qb", "feat/gift-wrap"], "2026-07-14T12:00:00Z");
 writeFileSync(join(repo, "gift-wrap.txt"), "unwrap\n".repeat(640));
 git(["add", "."], "2026-07-14T12:00:00Z");
-git(["commit", "-qm", "Animated gift wrap when a card is opened\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"], "2026-07-14T12:00:00Z");
+git(["commit", "-qm", "Animated gift wrap when a card is opened\n\nCo-Authored-By: Claude <noreply@anthropic.com>"], "2026-07-14T12:00:00Z");
 git(["checkout", "-q", "main"], "2026-07-20T12:00:00Z");
 git(["merge", "-q", "--no-ff", "feat/gift-wrap", "-m", "Merge branch 'feat/gift-wrap'"], "2026-07-20T12:00:00Z");
 mkdirSync(join(tx, "-kudos"));
 writeFileSync(join(tx, "-kudos", "gift-wrap-session.jsonl"), Array.from({ length: 12 }, (_, i) => JSON.stringify({
   type: "assistant", timestamp: `2026-07-1${4 + Math.floor(i / 4)}T10:${String(i * 3).padStart(2, "0")}:00.000Z`, sessionId: "demo-gift-wrap", cwd: repo, gitBranch: "feat/gift-wrap",
-  isSidechain: false, uuid: `gw${i}`, requestId: `gwr${i}`, message: { id: `gwm${i}`, model: "claude-opus-5-5", role: "assistant", content: [{ type: "text" }], usage: { input_tokens: 0, output_tokens: 100000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+  isSidechain: false, uuid: `gw${i}`, requestId: `gwr${i}`, message: { id: `gwm${i}`, model: "demo-model", role: "assistant", content: [{ type: "text" }], usage: { input_tokens: 0, output_tokens: 100000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
 })).join("\n") + "\n");
 
 function cli(today, ...args) {
@@ -48,7 +48,7 @@ function effort(id, cost, minutes, sessions) {
     const day = bet.created_at.slice(0, 10);
     bet.effort.sessions[`demo-${id}-${i + 1}`] = {
       calls: 40, input_tokens: 9000, output_tokens: Math.round(cost * 9000 / sessions), cache_write_tokens: 120000, cache_read_tokens: Math.round(cost * 180000 / sessions),
-      cost_usd: per(cost), active_minutes: per(minutes), first: `${day}T10:00:00.000Z`, last: `${day}T12:00:00.000Z`, models: ["claude-opus-5-5"], unpriced_models: [],
+      cost_usd: per(cost), active_minutes: per(minutes), first: `${day}T10:00:00.000Z`, last: `${day}T12:00:00.000Z`, models: ["demo-model"], unpriced_models: [],
     };
   }
   bet.effort.updated_at = `${bet.created_at.slice(0, 10)}T18:00:00.000Z`;
@@ -56,6 +56,11 @@ function effort(id, cost, minutes, sessions) {
 }
 
 cli("2026-08-01", "init", "--owner", "sam");
+// The demo's made-up model, priced like a large model ($20 per million output tokens).
+const pricingPath = join(repo, ".bets", "pricing.yaml");
+const pricing = YAML.parse(readFileSync(pricingPath, "utf8"));
+pricing.models["demo-model"] = { input: 4, output: 20, cache_write_5m: 5, cache_write_1h: 8, cache_read: 0.4 };
+writeFileSync(pricingPath, YAML.stringify(pricing));
 const ok = ["--policy-ok", "consent,regulated-claims"];
 
 // [id, title, hypothesis, metric, threshold, kill, guardrail, limit, p, open, live, review, readings, decision, why, cost, minutes, sessions]
@@ -104,7 +109,7 @@ function ship(id, title, opened, live, lines) {
   mkdirSync(join(repo, "src"), { recursive: true });
   writeFileSync(join(repo, "src", `${id}.ts`), `// ${title}\n`.repeat(lines));
   git(["add", "src"], `${opened}T12:00:00Z`);
-  git(["commit", "-qm", `${title}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`], `${opened}T12:00:00Z`);
+  git(["commit", "-qm", `${title}\n\nCo-Authored-By: Claude <noreply@anthropic.com>`], `${opened}T12:00:00Z`);
   git(["checkout", "-q", "main"], `${live}T12:00:00Z`);
   git(["merge", "-q", "--no-ff", `feat/${id}`, "-m", `Merge branch 'feat/${id}'`], `${live}T12:00:00Z`);
 }
@@ -117,7 +122,7 @@ for (const [id, title, hyp, metric, threshold, kill, guard, limit, p, opened, li
     "--kind", metric.includes("_per_") ? "mean" : threshold >= 1 ? "count" : "rate",
     "--guardrail-kind", limit >= 1 ? "mean" : "rate");
   // Synthetic blind AI forecast, sealed before launch.
-  cli(opened, "ai-predict", id, "--p", String(AI[id]), "--model", "claude-opus-5-5", "--why", "Synthetic demo forecast.");
+  cli(opened, "ai-predict", id, "--p", String(AI[id]), "--model", "demo-model", "--why", "Synthetic demo forecast.");
   if (cost) effort(id, cost, minutes, sessions);
   if (!live) continue;
   ship(id, title, opened, live, Math.round(cost * 9));

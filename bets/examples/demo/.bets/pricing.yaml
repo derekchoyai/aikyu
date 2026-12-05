@@ -1,10 +1,3 @@
-# Model prices for agent cost, in USD per million tokens.
-# CHECK THESE against the provider's current price page before trusting a cost figure:
-#   https://platform.claude.com/docs/en/about-claude/pricing
-# Costs are API-equivalent. On a subscription plan you pay a flat fee, not this.
-# A model with no entry is reported as tokens only, with cost "unknown". Nothing is guessed.
-# Keys can be exact model ids or prefixes ending in *. The longest matching prefix wins.
-# `fast` holds fast-mode prices; without it, fast-mode calls are unpriced.
 as_of: 2026-12-03
 currency: USD
 source: https://platform.claude.com/docs/en/about-claude/pricing
@@ -14,49 +7,58 @@ models:
     output: 20
     cache_write_5m: 5
     cache_write_1h: 8
-    cache_read: 0.20
-    fast: { input: 8, output: 40, cache_write_5m: 10, cache_write_1h: 16, cache_read: 0.40 }
+    cache_read: 0.2
+    fast:
+      input: 8
+      output: 40
+      cache_write_5m: 10
+      cache_write_1h: 16
+      cache_read: 0.4
   claude-sonnet-5-5*:
     input: 2
     output: 10
-    cache_write_5m: 2.50
+    cache_write_5m: 2.5
     cache_write_1h: 4
-    cache_read: 0.10
+    cache_read: 0.1
   claude-fable-5-2*:
     input: 8
     output: 40
     cache_write_5m: 10
     cache_write_1h: 16
-    cache_read: 0.20
-  # Haiku 5.5 is priced higher above 100k-token prompts ($0.50 / $2.50). Calls are priced
-  # one at a time here at the lower tier, so long-context Haiku use is undercounted.
+    cache_read: 0.2
   claude-haiku-5-5*:
-    input: 0.10
-    output: 0.50
+    input: 0.1
+    output: 0.5
     cache_write_5m: 0.125
-    cache_write_1h: 0.20
+    cache_write_1h: 0.2
     cache_read: 0.01
   claude-sonnet-5*:
     input: 2
     output: 10
-    cache_write_5m: 2.50
+    cache_write_5m: 2.5
     cache_write_1h: 4
-    cache_read: 0.20
+    cache_read: 0.2
   claude-opus-4*:
     input: 5
     output: 25
     cache_write_5m: 6.25
     cache_write_1h: 10
-    cache_read: 0.50
+    cache_read: 0.5
   claude-opus-5*:
     input: 5
     output: 25
     cache_write_5m: 6.25
     cache_write_1h: 10
-    cache_read: 0.50
+    cache_read: 0.5
   claude-haiku-4-5*:
     input: 1
     output: 5
     cache_write_5m: 1.25
     cache_write_1h: 2
-    cache_read: 0.10
+    cache_read: 0.1
+  demo-model:
+    input: 4
+    output: 20
+    cache_write_5m: 5
+    cache_write_1h: 8
+    cache_read: 0.4

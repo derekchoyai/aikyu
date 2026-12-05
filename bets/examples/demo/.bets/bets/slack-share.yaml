@@ -30,7 +30,7 @@ kill_rule: Remove if new_senders_from_share_30d is below 10 after 21 days with n
 prediction: 0.55
 ai_prediction:
   p: 0.4
-  model: claude-opus-5-5
+  model: demo-model
   rationale: Synthetic demo forecast.
   at: 2026-09-15T12:00:00.000Z
 links:
@@ -105,7 +105,7 @@ effort:
       first: 2026-09-15T10:00:00.000Z
       last: 2026-09-15T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-slack-share-2:
       calls: 40
@@ -118,7 +118,7 @@ effort:
       first: 2026-09-15T10:00:00.000Z
       last: 2026-09-15T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-slack-share-3:
       calls: 40
@@ -131,7 +131,7 @@ effort:
       first: 2026-09-15T10:00:00.000Z
       last: 2026-09-15T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
 reviews:
   - at: 2026-10-15T12:00:00.000Z

@@ -1,6 +1,6 @@
 ---
 name: aikyu-bets
-description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record".
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist".
 allowed-tools: Bash(aikyu-bets:*)
 ---
 
@@ -40,6 +40,14 @@ The exception is rule 5: for the why, ask and wait.
 Trigger: they're about to build something ("I'm going to add X"), or ask to open a bet. If you
 notice a new feature branch with no bet, offer once ("Want to open a bet for this first? A few quick
 questions.") and never nag.
+
+**First, check whether it's been tried.** Once you know the idea, run
+`aikyu-bets similar "<the idea in a sentence>"`. If an earlier bet looks like the same idea, say
+so in one line with what was decided and why, in their words: "You killed confetti in September:
+'No lift, and it was a guess dressed as a feature.' What's different this time?" Their answer is
+often the best why they'll give. If it's in flight, ask whether this is the same bet. It matches on
+words only, so drop anything that isn't really the same idea, and say nothing if nothing fits.
+Never refuse to open a bet because of a match.
 
 Ask in order, each with your drafted answer:
 
@@ -133,7 +141,18 @@ If there's no `.bets/` yet, run `aikyu-bets init` first and tell them to edit `p
 
 ## While building
 
-Nothing to do. `aikyu-bets status` shows effort so far on this branch if they ask. If they ask
+Mostly nothing to do. `aikyu-bets status` shows effort so far on this branch if they ask.
+
+**Changing an existing feature.** The plugin's hook adds a short note before you edit a file a
+feature record lists: what the feature is for, what it's judged on, what must not get worse and
+what was decided. Without the hook, run `aikyu-bets context <file>` before changing a file that
+belongs to a shipped feature. Then:
+
+- If your change keeps the intent, carry on; don't mention the note.
+- If it changes what the feature is for, what it's measured on, or works against its guardrail,
+  say so to the user in one line before going ahead. That may be exactly what they want, and
+  then it's a new bet (`--follows <id>`) rather than a quiet edit.
+- If the feature was killed, removing it is expected. Building on it needs their say-so. If they ask
 what the agent has cost them generally, run `aikyu-bets spend` and point out the share that went
 to branches with no bet, once, without lecturing.
 
@@ -233,5 +252,7 @@ look, each with an honest cost, and retro bets for the ones the person picks.
 
 ## At session start
 
-If a hook says a review is due, mention it once in a sentence and offer to run it. If the current
+If a hook says a review is due, mention it once in a sentence and offer to run it. A feature
+record note before an edit is for you, not for them: act on it as "Changing an existing feature"
+says. If the current
 branch has an open bet and nothing is due, say nothing.

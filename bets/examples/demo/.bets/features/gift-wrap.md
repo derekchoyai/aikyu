@@ -7,6 +7,8 @@ decision: kill
 updated_at: 2026-12-03T12:00:00.000Z
 source: template
 generated_by: aikyu-bets 0.1.0
+files:
+  - gift-wrap.txt
 ---
 
 # Animated gift wrap

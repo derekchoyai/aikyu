@@ -30,7 +30,7 @@ kill_rule: Remove if card_completion_rate is below 0.45 after 21 days with n >= 
 prediction: 0.8
 ai_prediction:
   p: 0.45
-  model: claude-opus-5-5
+  model: demo-model
   rationale: Synthetic demo forecast.
   at: 2026-08-05T12:00:00.000Z
 links:
@@ -94,7 +94,7 @@ effort:
       first: 2026-08-05T10:00:00.000Z
       last: 2026-08-05T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-ai-message-draft-2:
       calls: 40
@@ -107,7 +107,7 @@ effort:
       first: 2026-08-05T10:00:00.000Z
       last: 2026-08-05T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-ai-message-draft-3:
       calls: 40
@@ -120,7 +120,7 @@ effort:
       first: 2026-08-05T10:00:00.000Z
       last: 2026-08-05T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-ai-message-draft-4:
       calls: 40
@@ -133,7 +133,7 @@ effort:
       first: 2026-08-05T10:00:00.000Z
       last: 2026-08-05T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-ai-message-draft-5:
       calls: 40
@@ -146,7 +146,7 @@ effort:
       first: 2026-08-05T10:00:00.000Z
       last: 2026-08-05T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
     demo-ai-message-draft-6:
       calls: 40
@@ -159,7 +159,7 @@ effort:
       first: 2026-08-05T10:00:00.000Z
       last: 2026-08-05T12:00:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
 reviews:
   - at: 2026-09-05T12:00:00.000Z

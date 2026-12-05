@@ -5,7 +5,7 @@ recommendation: iterate
 prediction: 0.75
 ai_prediction:
   p: 0.5
-  model: claude-opus-5-5
+  model: demo-model
   rationale: Synthetic demo forecast.
 review_date: 2026-10-01
 window_days: 21
@@ -53,7 +53,7 @@ memo_source: template
 
 # Review: Birthday reminders
 
-Prediction at open: 75% (blind AI forecast, claude-opus-5-5: 50%). Outcome: **guardrail_breach**. Recommendation: **iterate**.
+Prediction at open: 75% (blind AI forecast, demo-model: 50%). Outcome: **guardrail_breach**. Recommendation: **iterate**.
 
 **Result.** The bet breached its guardrail: cards_per_sender_30d = 3.5 against a threshold of 3.2 (baseline 2.9, n = 1100, method flag_comparison). Guardrail unsubscribe_rate = 0.034.
 

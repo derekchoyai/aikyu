@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkRecord, pathsIn, recordToHtml, templateRecord, type RecordFacts } from "../src/record/record.js";
+import { recordFiles, similarBets, words } from "../src/record/lookup.js";
+import { makeBet } from "./helpers.js";
 
 const facts: RecordFacts = {
   task: "t", rules: [], sections: [], write_with: "aikyu-bets doc search --write <file.md>",
@@ -53,4 +55,24 @@ test("record HTML escapes everything before adding a few safe tags", () => {
   assert.match(html, /<blockquote>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/blockquote>/);
   assert.match(html, /<li><strong>bold<\/strong> and <code>code<\/code><\/li>/);
   assert.match(html, /<h4>What it&#39;s for<\/h4>/);
+});
+
+test("a record's files come from its front matter, or else only from \"What was built\"", () => {
+  const body = "# T\n\n## What it's for\n\nIt calls `src/db.ts`.\n\n## What was built\n\n- `src/search.ts` (added)\n\n## What it cost\n\nSee `src/db.ts`.\n";
+  assert.deepEqual(recordFiles(body), ["src/search.ts"]);
+  assert.deepEqual(recordFiles(`---\nbet: x\nfiles:\n  - src/a.ts\n  - src/b.ts\n---\n\n${body}`), ["src/a.ts", "src/b.ts"]);
+});
+
+test("similar bets: shared words, weighted by rarity", () => {
+  assert.deepEqual([...words("The Cards are opened, and confetti plays! 2026")], ["card", "opened", "confetti", "play"]);
+  const bets = [
+    makeBet({ id: "confetti", title: "Confetti when a card is opened", hypothesis: "A celebration animation makes people reply." }),
+    makeBet({ id: "dark", title: "Dark mode for cards", hypothesis: "Dark mode raises evening use." }),
+    makeBet({ id: "remind", title: "Birthday reminders for cards", hypothesis: "A nudge means more cards." }),
+  ];
+  // N = 3. "card" is in all three: log(1 + 3/3) = 0.69, under the 1.5 floor alone.
+  // "celebration" and "animation" are in one each: 2 × log(1 + 3/1) = 2.77, plus card = 3.47.
+  const r = similarBets("A celebration animation on each card", bets);
+  assert.deepEqual(r.map((x) => [x.bet.id, x.score, x.shared]), [["confetti", 3.47, ["celebration", "animation", "card"]]]);
+  assert.deepEqual(similarBets("cards", bets), []);
 });

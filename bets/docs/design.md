@@ -25,6 +25,7 @@ file records where v0.1 differs from it and why, so the reasons survive.
 | 17 | — | Reasons: `--why`, `--evidence observed\|assumed`, `--premortem`, and "did your reason hold?" at decision | A probability says how sure; the why says what was being bet on, which is the part a person can improve. The evidence tag is the cheapest split that is likely to matter (bets built on observed behaviour vs assumptions). The skill never drafts the why: it would be the model's reason, scored as the person's. Reasons are left out of `brief`, so they can't anchor the blind forecast. The reasoning check is the person's own account, so a hit for the wrong reason shows up as luck. Required for forward bets (one sentence and a tag), optional for retro bets. |
 | 18 | — | Sharpening (skill only): the person answers five questions, then the agent researches and gives at most five sourced challenges, then the person revises or holds | Same ordering rule as the blind forecast: human first, so the AI can't anchor the thinking it is meant to test. Offered by stakes (expected agent effort, policy area, recent misses in the area), never forced, because a mandatory interview gets skipped or gamed. Challenges, not answers or a spec: the point is that the person decides. `sharpened` is recorded so the report can show whether it helps; if it doesn't, the ritual should be dropped. |
 | 19 | — | Feature records (`doc`): AI-written, CLI-checked, at `.bets/features/<id>.md` | Documentation that happens at go-live and decision, when the facts are in hand, instead of never. Intent is quoted verbatim (hypothesis and why) because rewriting intent from code is how it gets lost. The check reuses the memo idea: required sections, verbatim intent, backticked paths must exist or be in the changed files, every number must be a fact, ≤450 words. A template covers no-skill use. Files are found from the units' commits (first-parent diff) and linked branches; `.bets/` is excluded. |
+| 21 | — | Records are read back: a PreToolUse hook (`context`) and `similar` | Written docs that nothing reads decay. The hook adds the feature's intent, bar and decision to the agent's context before it edits a file the record lists (`hookSpecificOutput.additionalContext`, no permission decision, so it never blocks or prompts), once per feature per session, and only calls the CLI when a record mentions the path, because it runs before every edit. Records store their file list in front matter so the lookup doesn't depend on prose; older records fall back to the paths under "What was built" only. `similar` is IDF-weighted shared words (log(1 + N/df), floor 1.5), not embeddings or a model: deterministic, testable, explainable ("shared words: celebration, animation"), and the person judges whether it's the same idea. Matches inform; they never block opening a bet. |
 | 20 | — | Team votes deferred | A vote on the decision dilutes ownership; the useful team version is independent forecasts revealed together. Built when a team uses the tool, not before. |
 | 13 | Decisions can be changed | Decisions are final; `extend` is the only re-open | A track record you can edit isn't a track record. Change of mind = a new, linked bet. |
 
@@ -43,6 +44,15 @@ the format is source-level, not documented. Codex is the most useful next `Effor
 
 It runs `aikyu-bets list --json` (reads files only, never scans transcripts, never writes) and
 prints one line when a review is due or overdue. Silent otherwise, and silent on any error.
+
+## The PreToolUse hook
+
+Matches `Edit|Write|MultiEdit|NotebookEdit`. Reads the tool's `file_path` (or `notebook_path`),
+finds `.bets/` above it, and exits unless some `.bets/features/*.md` contains the repo-relative
+path. Only then does it run `aikyu-bets context <path> --json --skip <ids seen this session>`
+and print `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": …}}`.
+Seen ids live in `~/.aikyu/bets-cache/hook-seen/<session>.json`, pruned after a week. Any error
+means silence and exit 0.
 
 ## PostHog adapter (v0.2): what the research found
 

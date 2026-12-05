@@ -5,7 +5,7 @@
 
 import { parseArgs } from "node:util";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { homedir, userInfo } from "node:os";
@@ -14,6 +14,7 @@ import YAML from "yaml";
 import type { Bet, Direction, Evidence, MetricKind, Method } from "./model/types.js";
 import { DECISIONS, EVIDENCE, METHODS, REASONING_HELD, STATUSES, ValidationError, validateBet } from "./model/validate.js";
 import { RECORD_RULES, RECORD_SECTIONS, checkRecord, templateRecord, type RecordFacts } from "./record/record.js";
+import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./record/lookup.js";
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, type ApiCall } from "./effort/claude-code.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
@@ -319,6 +320,8 @@ No prediction: retro bets never count toward calibration. Record a reading, then
 Prediction ${Math.round(p! * 100)}%. Win: ${metric} ${direction === "increase" ? ">=" : "<="} ${threshold}. Kill: ${killDir} ${killAt}.
 Guardrail: ${guardrail} ${limit !== undefined ? `stays ${bet.guardrail.direction === "decrease" ? "at or below" : "at or above"} ${limit}` : ""}${limit !== undefined && tolerance !== undefined ? " and " : ""}${tolerance !== undefined ? `moves no more than ${tolerance * 100}% the wrong way` : ""}.`);
   if (bet.sensitive_areas.length) console.log(`Sensitive area(s): ${bet.sensitive_areas.join(", ")}. Take extra care with who sees this and what you measure.`);
+  const alike = similarBets([title, hypothesis, why ?? ""].join(" "), store.bets()).filter((m) => m.bet.id !== id && m.bet.decision && m.bet.decision.value !== "keep").slice(0, 3);
+  if (alike.length) console.log(`Looks like earlier bets: ${alike.map((m) => `${m.bet.id} (${m.bet.decision!.value}: "${m.bet.decision!.why}")`).join("; ")}. Worth asking what's different this time.`);
 }
 
 function overdue(b: Bet, today: string): boolean {
@@ -598,7 +601,7 @@ function cmdAiPredict(args: Args): void {
   if (bet.status !== "open" && bet.status !== "draft") throw new UserError(`${bet.id} is ${bet.status}. A forecast made after launch isn't a forecast; the AI's prediction has to be recorded before \`aikyu-bets live\`.`);
   const p = need(num(values.p, "p"), "--p is required: the AI's probability, 0.05 to 0.95.");
   if (p < 0.05 || p > 0.95) throw new UserError("--p must be between 0.05 and 0.95.");
-  const model = need(values.model, "--model is required: which model made this forecast (e.g. claude-opus-5-5).");
+  const model = need(values.model, "--model is required: which model made this forecast (its model id).");
   bet.ai_prediction = { p, model, rationale: values.why ?? null, at: nowIso() };
   store.saveBet(bet);
   store.event("ai_predict", bet.id, model);
@@ -695,7 +698,7 @@ async function cmdDoc(args: Args): Promise<void> {
   const problems = checkRecord(text, facts, (p) => existsSync(join(store.root, p)));
   if (problems.length) throw new UserError(`The feature record can't be saved yet:\n${problems.map((x) => `  - ${x}`).join("\n")}`);
   const source = values.template ? "template" : "skill";
-  const front = YAML.stringify({ bet: bet.id, title: bet.title, status: bet.status, outcome: bet.reviews.at(-1)?.outcome ?? null, decision: bet.decision?.value ?? null, updated_at: nowIso(), source: source === "skill" ? "skill (checked)" : "template", generated_by: `aikyu-bets ${VERSION}` }, { lineWidth: 100 });
+  const front = YAML.stringify({ bet: bet.id, title: bet.title, status: bet.status, outcome: bet.reviews.at(-1)?.outcome ?? null, decision: bet.decision?.value ?? null, updated_at: nowIso(), source: source === "skill" ? "skill (checked)" : "template", generated_by: `aikyu-bets ${VERSION}`, files: facts.built.files.map((f) => f.path) }, { lineWidth: 100 });
   const dir = join(store.dir, "features");
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${bet.id}.md`);
@@ -704,6 +707,51 @@ async function cmdDoc(args: Args): Promise<void> {
   store.saveBet(bet);
   store.event("doc", bet.id, actor(store), { source });
   console.log(`Wrote ${relative(process.cwd(), path)} (${source === "skill" ? "checked" : "template"}).`);
+}
+
+/** Saved feature records, with the bet each belongs to. */
+function loadRecords(store: Store): { bet: Bet; file: string; text: string }[] {
+  return store.bets().flatMap((bet) => {
+    if (!bet.feature_record) return [];
+    try { return [{ bet, file: bet.feature_record.file, text: readFileSync(join(store.root, bet.feature_record.file), "utf8") }]; } catch { return []; }
+  });
+}
+
+/** Which features a file belongs to, and what to know before changing it. Used by the PreToolUse hook. */
+function cmdContext(args: Args): void {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, skip: { type: "string" } } });
+  if (!positionals.length) throw new UserError("Usage: aikyu-bets context <file>... [--json] [--skip id,id]");
+  const store = Store.open();
+  const skip = new Set((values.skip ?? "").split(",").filter(Boolean));
+  const records = loadRecords(store).filter((r) => !skip.has(r.bet.id));
+  const out = positionals.map((given) => {
+    const path = relative(store.root, resolve(given)).split("\\").join("/");
+    const matches = path.startsWith("..") ? [] : featuresForPath(path, records);
+    return { path, bets: matches.map((m) => m.bet.id), note: matches.length ? contextNote(path, matches) : null };
+  });
+  if (values.json) { console.log(JSON.stringify(out.length === 1 ? out[0] : out, null, 2)); return; }
+  for (const o of out) console.log(o.note ?? `No feature record lists ${o.path}.`);
+}
+
+/** Earlier bets that look like a new idea: keep a killed idea from being quietly rebuilt. */
+function cmdSimilar(args: Args): void {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, limit: { type: "string" } } });
+  const query = positionals.join(" ").trim();
+  if (!query) throw new UserError('Usage: aikyu-bets similar "<the idea, in a sentence>" [--json] [--limit 5]');
+  const store = Store.open();
+  const found = similarBets(query, store.bets(), { limit: num(values.limit, "limit") ?? 5 });
+  const view = (m: SimilarBet) => ({
+    id: m.bet.id, title: m.bet.title, status: m.bet.status, outcome: m.bet.reviews.at(-1)?.outcome ?? null,
+    decision: m.bet.decision ? { value: m.bet.decision.value, why: m.bet.decision.why, reasoning_held: m.bet.decision.reasoning_held ?? null } : null,
+    why: m.bet.reasoning?.why ?? null, metric: m.bet.primary_metric.name, record: m.bet.feature_record?.file ?? null, score: m.score, shared: m.shared,
+  });
+  if (values.json) { console.log(JSON.stringify(found.map(view), null, 2)); return; }
+  if (!found.length) { console.log("No earlier bet looks like this."); return; }
+  console.log(table(["bet", "state", "shared words", "what was decided"], found.map((m) => [
+    `${m.bet.id}: ${m.bet.title}`, m.bet.decision ? m.bet.decision.value : m.bet.status, m.shared.join(", "),
+    m.bet.decision ? `"${m.bet.decision.why}"` : "",
+  ])));
+  console.log("\nMatched on shared words only. Whether it's really the same idea is your call.");
 }
 
 async function cmdSpend(args: Args): Promise<void> {
@@ -797,9 +845,9 @@ async function cmdDoctor(): Promise<number> {
 const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 
 Already shipped    history · open --retro
-Before you build   init · open · brief · ai-predict
+Before you build   init · similar · open · brief · ai-predict
 While you build    status · link · spend
-When it ships      live · doc
+When it ships      live · doc · context
 On review day      record · note · review · decide
 Over time          report · list · show · doctor
 
@@ -815,7 +863,7 @@ Over time          report · list · show · doctor
   aikyu-bets history [--days 180] [--ref main] [--all] [--json]   What already shipped and what it cost. Works before init.
   aikyu-bets open --retro --from <unit> [--from <unit>] [--shipped YYYY-MM-DD] [--review YYYY-MM-DD] --title ... (no --p)
                  Backfill a bet for a feature that already shipped, to review whether it earns its keep.
-  aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction)
+  aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction or why)
   aikyu-bets ai-predict <id> --p 0.4 --model M [--why "..."]   Seal an AI forecast, before going live
   aikyu-bets status                              Bet on this branch and its effort so far
   aikyu-bets link <id> --branch B | --session S
@@ -826,6 +874,8 @@ Over time          report · list · show · doctor
   aikyu-bets review <id> [--memo-file memo.md] [--json] [--no-memo]
   aikyu-bets decide <id> keep|iterate|kill|extend --why "..." [--reasoning held|partly|wrong] [--human-hours N] [--by name] [--review YYYY-MM-DD] [--force]
   aikyu-bets doc <id> [--write record.md | --template]   Feature record: facts as JSON, or check and save one
+  aikyu-bets context <file>... [--json]         Which feature a file belongs to, and what to know before changing it
+  aikyu-bets similar "<idea>" [--json]           Earlier bets that look like this idea, and what was decided
   aikyu-bets report [--since YYYY-MM-DD] [--owner name] [--format md|json|html] [--out file]
   aikyu-bets list [--status s] [--overdue] [--json]
   aikyu-bets show <id> [--json]
@@ -854,6 +904,8 @@ export async function main(argv: string[]): Promise<number> {
       case "spend": await cmdSpend(rest); return 0;
       case "history": await cmdHistory(rest); return 0;
       case "doc": await cmdDoc(rest); return 0;
+      case "context": cmdContext(rest); return 0;
+      case "similar": cmdSimilar(rest); return 0;
       case "doctor": return await cmdDoctor();
       case "--version": case "-v": console.log(VERSION); return 0;
       case undefined: case "help": case "--help": case "-h": console.log(HELP); return 0;

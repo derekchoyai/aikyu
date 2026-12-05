@@ -14,7 +14,7 @@ const call = (iso: string, branch: string | null, usd: number, session = "s1"): 
 const commit = (sha: string, date: string, subject: string, lines: number, body = "", parents = ["p"]): GitCommit => ({
   sha: sha.padEnd(40, "0"), parents, date, subject, body: `${subject}\n\n${body}`, insertions: lines, deletions: 0,
 });
-const CLAUDE = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
+const CLAUDE = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
 // Worked example, by hand:
 //   c0  Oct 1   1,000 lines, no AI trailer, before transcripts      → no estimate (other commits carry trailers)

@@ -89,7 +89,7 @@ effort:
       first: 2026-07-14T10:00:00.000Z
       last: 2026-07-16T10:33:00.000Z
       models:
-        - claude-opus-5-5
+        - demo-model
       unpriced_models: []
 reviews:
   - at: 2026-12-01T12:00:00.000Z

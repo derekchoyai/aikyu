@@ -22,7 +22,7 @@ test("a valid bet passes both the JSON Schema and the code validator", () => {
 });
 
 test("a bet with a sealed AI forecast is valid in both validators", () => {
-  const b = plain(makeBet({ ai_prediction: { p: 0.4, model: "claude-opus-5-5", rationale: "Most ideas miss.", at: "2026-11-01T00:00:00Z" } }));
+  const b = plain(makeBet({ ai_prediction: { p: 0.4, model: "forecast-model", rationale: "Most ideas miss.", at: "2026-11-01T00:00:00Z" } }));
   assert.equal(schemaOk("bet.schema.json", b), true, JSON.stringify(ajv.errors));
   assert.doesNotThrow(() => validateBet(b));
 });

@@ -76,4 +76,4 @@ _Agent cost is the API-equivalent price of Claude Code sessions on linked branch
 
 **ITERATE**, decided by sam on 2026-09-05. Why: More cards finished, but they got generic. Fix the drafts before keeping.
 
-Recommendation on record: iterate. Agent effort at decision: $31.68 · 6,765,300 tokens · 260 active min · 6 session(s). Human hours: not given.
+Recommendation on record: iterate. Reason at open held: partly. Agent effort at decision: $31.68 · 6,765,300 tokens · 260 active min · 6 session(s). Human hours: not given.

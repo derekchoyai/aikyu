@@ -50,6 +50,8 @@ export const STATUSES = ["draft", "open", "live", "in_review", "decided"] as con
 export const METHODS = ["experiment", "flag_comparison", "before_after", "manual"] as const;
 export const DECISIONS = ["keep", "iterate", "kill", "extend"] as const;
 export const ORIGINS = ["forward", "retro"] as const;
+export const EVIDENCE = ["observed", "assumed"] as const;
+export const REASONING_HELD = ["held", "partly", "wrong"] as const;
 export const OUTCOMES = ["hit", "miss", "guardrail_breach", "inconclusive"] as const;
 
 function metric(c: Checker, m: Obj, path: string): void {
@@ -112,6 +114,18 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
       c.req(a, "at", "string", "ai_prediction.");
     }
   }
+  if (b.reasoning != null) {
+    if (!isObj(b.reasoning)) c.problems.push("reasoning must be a mapping or null");
+    else {
+      const r = b.reasoning;
+      if (c.req(r, "why", "string", "reasoning.") && !(r.why as string).trim()) c.problems.push("reasoning.why must not be empty");
+      if (c.req(r, "evidence", "string", "reasoning.")) c.oneOf(r, "evidence", EVIDENCE, "reasoning.");
+      c.opt(r, "riskiest_assumption", "string", "reasoning.");
+      c.opt(r, "premortem", "string", "reasoning.");
+      if (r.ai_challenges != null && (!Array.isArray(r.ai_challenges) || r.ai_challenges.length > 5 || r.ai_challenges.some((x) => typeof x !== "string"))) c.problems.push("reasoning.ai_challenges must be a list of at most 5 strings");
+    }
+  }
+  if (b.feature_record != null && (!isObj(b.feature_record) || typeof b.feature_record.file !== "string")) c.problems.push("feature_record must be { file, updated_at, source } or null");
   if (c.req(b, "links", "object")) {
     const l = b.links as Obj;
     c.req(l, "branches", "array", "links.");
@@ -139,6 +153,7 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
       if (c.req(d, "value", "string", "decision.")) c.oneOf(d, "value", DECISIONS, "decision.");
       c.req(d, "why", "string", "decision.");
       c.req(d, "by", "string", "decision.");
+      if (d.reasoning_held != null) c.oneOf(d, "reasoning_held", REASONING_HELD, "decision.");
     }
   }
   if (c.problems.length) throw new ValidationError(where, c.problems);
@@ -150,6 +165,10 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
   b.decision ??= null;
   b.ai_prediction ??= null;
   b.origin ??= "forward";
+  b.reasoning ??= null;
+  if (isObj(b.reasoning)) { b.reasoning.riskiest_assumption ??= null; b.reasoning.premortem ??= null; b.reasoning.sharpened ??= false; b.reasoning.ai_challenges ??= []; }
+  if (isObj(b.decision)) b.decision.reasoning_held ??= null;
+  b.feature_record ??= null;
   b.retro ??= null;
   b.decided_at ??= null;
   b.live_at ??= null;

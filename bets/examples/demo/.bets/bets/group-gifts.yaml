@@ -6,6 +6,15 @@ status: decided
 origin: forward
 retro: null
 hypothesis: Letting a group pool money for a gift card will raise revenue per card.
+reasoning:
+  why: A few customers asked whether they could add a gift card.
+  evidence: observed
+  riskiest_assumption: null
+  premortem: Paying together is too much friction for a thank-you.
+  sharpened: true
+  ai_challenges:
+    - "Group payment features usually see low completion: each extra payer is a drop-off point."
+    - Gift cards add refunds and support load that a thank-you app may not want.
 primary_metric:
   name: gift_attach_rate
   kind: rate
@@ -236,4 +245,9 @@ decision:
   at: 2026-09-22T12:00:00.000Z
   human_hours: null
   recommendation: iterate
+  reasoning_held: wrong
 decided_at: 2026-09-22T12:00:00.000Z
+feature_record:
+  file: .bets/features/group-gifts.md
+  updated_at: 2026-12-03T12:00:00.000Z
+  source: template

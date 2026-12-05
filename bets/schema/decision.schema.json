@@ -45,6 +45,15 @@
         "extend",
         null
       ]
+    },
+    "reasoning_held": {
+      "description": "Whether the reason given at open held up, by the owner's account. Null if the bet had no reasoning.",
+      "enum": [
+        "held",
+        "partly",
+        "wrong",
+        null
+      ]
     }
   }
 }

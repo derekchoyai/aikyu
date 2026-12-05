@@ -6,6 +6,15 @@ status: decided
 origin: forward
 retro: null
 hypothesis: Managers who can send to a whole team at once will send more cards.
+reasoning:
+  why: Managers keep asking support how to thank a whole team at once.
+  evidence: observed
+  riskiest_assumption: null
+  premortem: Managers send one generic card instead of several personal ones.
+  sharpened: true
+  ai_challenges:
+    - Bulk sends often replace personal notes rather than add to them; watch cards per recipient,
+      not just per sender.
 primary_metric:
   name: cards_per_sender_30d
   kind: mean
@@ -145,4 +154,9 @@ decision:
   at: 2026-09-01T12:00:00.000Z
   human_hours: null
   recommendation: keep
+  reasoning_held: held
 decided_at: 2026-09-01T12:00:00.000Z
+feature_record:
+  file: .bets/features/bulk-send.md
+  updated_at: 2026-12-03T12:00:00.000Z
+  source: template

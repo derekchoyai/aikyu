@@ -12,6 +12,7 @@ retro:
   ai_marked: true
   estimate: null
 hypothesis: An unwrap animation makes getting a card feel special, so more recipients reply.
+reasoning: null
 primary_metric:
   name: reply_rate_7d
   kind: rate
@@ -109,4 +110,9 @@ decision:
   at: 2026-12-01T12:00:00.000Z
   human_hours: null
   recommendation: kill
+  reasoning_held: null
 decided_at: 2026-12-01T12:00:00.000Z
+feature_record:
+  file: .bets/features/gift-wrap.md
+  updated_at: 2026-12-03T12:00:00.000Z
+  source: template

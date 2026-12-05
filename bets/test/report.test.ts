@@ -11,7 +11,7 @@ function resolved(id: string, p: number, outcome: Outcome, decision: "keep" | "i
   return makeBet({
     id, prediction: p, status: "decided", review_date: "2026-11-30",
     reviews: [{ at: `${reviewedOn}T10:00:00Z`, due: "2026-11-30", outcome, reasons: [], recommendation: rec, recommendation_reasons: [], file: "" }],
-    decision: { value: decision, why: "w", by: "derek", at: `${decidedOn}T10:00:00Z`, human_hours: null, recommendation: rec },
+    decision: { value: decision, why: "w", by: "derek", at: `${decidedOn}T10:00:00Z`, human_hours: null, recommendation: rec, reasoning_held: null },
     decided_at: `${decidedOn}T10:00:00Z`, effort: { updated_at: null, sessions: sess(cost) },
   });
 }
@@ -135,4 +135,31 @@ test("retro bets count toward cost but never toward calibration", () => {
   assert.equal(r.spend_on_killed_usd, 150);
   assert.deepEqual(r.retro, { bets: 1, measured_cost_usd: 100, estimated_cost_usd: 8, estimated_low_usd: 6, estimated_high_usd: 12 });
   assert.match(renderReport(r), /1 retro bet\(s\).*\$100\.00 measured, plus an estimated \$8\.00 \(range \$6\.00 to \$12\.00\)/);
+});
+
+test("reasons: hit rate by evidence and sharpening, and the reasoning check", () => {
+  // Worked example:
+  //   o1 observed, sharpened, p 0.8, hit,  reason held
+  //   o2 observed,            p 0.6, miss, reason wrong
+  //   a1 assumed,  sharpened, p 0.7, miss, reason held     (a sound call that didn't land)
+  //   a2 assumed,             p 0.4, hit,  reason wrong    (lucky)
+  //   observed: hit rate 1/2, Brier ((0.8-1)^2 + 0.6^2)/2 = (0.04+0.36)/2 = 0.2
+  //   assumed:  hit rate 1/2, Brier (0.7^2 + (0.4-1)^2)/2 = (0.49+0.36)/2 = 0.425
+  //   sharpened (o1, a1): Brier (0.04+0.49)/2 = 0.265; not sharpened (o2, a2): (0.36+0.36)/2 = 0.36
+  const mk = (id: string, ev: "observed" | "assumed", sharp: boolean, p: number, outcome: Outcome, held: "held" | "wrong") => {
+    const b = resolved(id, p, outcome, "keep", "keep", 1, "2026-12-01");
+    b.reasoning = { why: `why ${id}`, evidence: ev, riskiest_assumption: null, premortem: null, sharpened: sharp, ai_challenges: [] };
+    b.decision!.reasoning_held = held;
+    return b;
+  };
+  const r = buildReport([mk("o1", "observed", true, 0.8, "hit", "held"), mk("o2", "observed", false, 0.6, "miss", "wrong"), mk("a1", "assumed", true, 0.7, "miss", "held"), mk("a2", "assumed", false, 0.4, "hit", "wrong"), ...bets], { today: "2026-12-10" });
+  assert.deepEqual(r.reasons.by_evidence, { observed: { n: 2, hit_rate: 0.5, brier: 0.2 }, assumed: { n: 2, hit_rate: 0.5, brier: 0.425 } });
+  assert.deepEqual(r.reasons.by_sharpening, { sharpened: { n: 2, hit_rate: 0.5, brier: 0.265 }, not_sharpened: { n: 2, hit_rate: 0.5, brier: 0.36 } });
+  assert.deepEqual(r.reasons.reasoning_check, { checked: 4, hit_held: 1, hit_partly: 0, hit_wrong: 1, miss_held: 1, miss_partly: 0, miss_wrong: 1 });
+  assert.equal(r.reasons.without_reasoning, 4);
+  assert.deepEqual(r.records, { needed: 9, written: 0, missing: ["o1", "o2", "a1", "a2", "a", "b", "c", "d", "e"] });
+  const md = renderReport(r);
+  assert.match(md, /## What your reasons tell you/);
+  assert.match(md, /\| Observed \(you'd seen users do or ask for it\) \| 2 \| 50% \| 0\.2 \|/);
+  assert.match(md, /\| Hit \| 1 \| 0 \| 1 \|/);
 });

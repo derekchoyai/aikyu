@@ -42,7 +42,20 @@ test("an older bet file without origin still loads as a forward bet", () => {
   assert.equal(validateBet(b).origin, "forward");
 });
 
+const REASONING = { why: "Support gets these tickets weekly.", evidence: "observed", riskiest_assumption: null, premortem: "Nobody notices.", sharpened: true, ai_challenges: ["Most search boxes go unused."] };
+
+test("a bet with reasoning, a reasoning check and a feature record is valid in both validators", () => {
+  const b = plain(makeBet({ reasoning: REASONING as any, feature_record: { file: ".bets/features/x.md", updated_at: "2026-12-01T00:00:00Z", source: "skill" } }));
+  b.decision = { value: "keep", why: "w", by: "d", at: "2026-12-01T00:00:00Z", human_hours: null, recommendation: "keep", reasoning_held: "partly" };
+  assert.equal(schemaOk("bet.schema.json", b), true, JSON.stringify(ajv.errors));
+  assert.doesNotThrow(() => validateBet(b));
+});
+
 const broken: [string, (b: any) => void, RegExp][] = [
+  ["reasoning with an unknown evidence kind", (b) => (b.reasoning = { ...REASONING, evidence: "vibes" }), /reasoning\.evidence/],
+  ["reasoning with an empty why", (b) => (b.reasoning = { ...REASONING, why: " " }), /reasoning\.why/],
+  ["more than 5 AI challenges", (b) => (b.reasoning = { ...REASONING, ai_challenges: ["1", "2", "3", "4", "5", "6"] }), /ai_challenges/],
+  ["unknown reasoning check", (b) => (b.decision = { value: "keep", why: "w", by: "d", at: "x", reasoning_held: "maybe" }), /reasoning_held/],
   ["forward bet without a prediction", (b) => (b.prediction = null), /prediction/],
   ["retro bet with a prediction", (b) => Object.assign(b, { origin: "retro", retro: RETRO, prediction: 0.6 }), /retro bet has no prediction/],
   ["retro bet with an AI forecast", (b) => Object.assign(b, { origin: "retro", retro: RETRO, prediction: null, ai_prediction: { p: 0.4, model: "m", at: "x" } }), /no AI forecast/],

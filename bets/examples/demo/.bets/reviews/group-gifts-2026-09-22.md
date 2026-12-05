@@ -75,7 +75,7 @@ _Agent cost is the API-equivalent price of Claude Code sessions on linked branch
 
 **KILL**, decided by sam on 2026-09-22. Why: Barely used and payments support cost was real.
 
-Recommendation on record: iterate. Agent effort at decision: $64.90 · 13,685,100 tokens · 510 active min · 11 session(s). Human hours: not given.
+Recommendation on record: iterate. Reason at open held: wrong. Agent effort at decision: $64.90 · 13,685,100 tokens · 510 active min · 11 session(s). Human hours: not given.
 
 ### Removal checklist
 

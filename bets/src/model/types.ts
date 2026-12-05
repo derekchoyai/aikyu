@@ -85,6 +85,27 @@ export interface Review {
   file: string;
 }
 
+/** What the person's reason rested on: something they saw users do, or something they believe. */
+export type EvidenceKind = "observed" | "assumed";
+/** At decision: did the reason the person gave at open turn out to be right? */
+export type ReasoningHeld = "held" | "partly" | "wrong";
+
+/**
+ * Why the person believes in the bet, in their own words, written before building. The AI never
+ * drafts these. They are never shown to the blind forecaster.
+ */
+export interface Reasoning {
+  why: string;
+  evidence: EvidenceKind;
+  riskiest_assumption: string | null;
+  /** "If this misses, the most likely reason is ..." */
+  premortem: string | null;
+  /** True if the person went through the sharpen flow: their answers first, then AI pushback. */
+  sharpened: boolean;
+  /** The AI's challenges the person saw while sharpening (short, at most 5). */
+  ai_challenges: string[];
+}
+
 export interface Decision {
   value: DecisionValue;
   why: string;
@@ -93,6 +114,8 @@ export interface Decision {
   human_hours: number | null;
   /** The recommendation on record when the person decided. */
   recommendation: DecisionValue | null;
+  /** Whether the reason given at open held up. Null if the bet had no reasoning. */
+  reasoning_held: ReasoningHeld | null;
 }
 
 /**
@@ -136,6 +159,8 @@ export interface Bet {
   origin: Origin;
   retro: RetroInfo | null;
   hypothesis: string;
+  /** Null on bets opened before reasoning existed, and optional on retro bets. */
+  reasoning: Reasoning | null;
   primary_metric: PrimaryMetric;
   guardrail: GuardrailMetric;
   window_days: number;
@@ -163,6 +188,8 @@ export interface Bet {
   reviews: Review[];
   decision: Decision | null;
   decided_at: string | null;
+  /** The as-built feature record in .bets/features/, written by `aikyu-bets doc --write`. */
+  feature_record: { file: string; updated_at: string; source: "skill" | "template" } | null;
 }
 
 export interface Policy {

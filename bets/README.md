@@ -66,10 +66,13 @@ $114.98 (93%) went to branches with no bet: nobody wrote down what they were exp
 
 ```text
 You:   I'm going to add group gifts, where a team chips in for a gift card.
-Bets:  Want to open a bet for it first? Six quick questions.
+Bets:  Want to open a bet for it first? A few quick questions.
        What do you expect to happen? My guess from what you've said:
        "Letting a group pool money will raise revenue per card."
 You:   Yes.
+Bets:  Why do you believe that? And is it something you've seen users do or ask for,
+       or something you're assuming?
+You:   A few customers asked whether they could add a gift card. Seen it.
 Bets:  Which one number decides it? I'd suggest gift_attach_rate, the share of cards
        with a gift attached. What would count as a win?
 You:   8%. And if it's under 3% we pull it.
@@ -141,6 +144,81 @@ On 6 resolved bet(s), an AI made its own forecast without seeing yours.
 Maybe you are: you know your users, and it doesn't. Maybe it's better calibrated, because it
 isn't in love with your idea. Either answer is worth knowing, and it's only knowable if both
 forecasts were written down blind, before the results.
+
+## Why you believed it
+
+A prediction says *how sure* you were. The why says *what you were betting on*, and that's the
+part you can actually get better at. So every bet records, in your words:
+
+- **Why you believe it**, one sentence about the people it's for (`--why`).
+- **Whether that's something you've seen or something you assume** (`--evidence observed|assumed`).
+  Both are fine. The point is knowing which one you're doing.
+- Optionally, **the most likely reason it misses**, written before you build (`--premortem`).
+
+The skill drafts metrics, thresholds and dates for you. It never drafts the why: it asks and
+waits. An AI can research *what* to build; only you know why it matters to your users, and a
+reason you borrowed from the model teaches you nothing when it's scored.
+
+For bigger bets, the skill offers to **sharpen** first, once and never forced. You answer five
+questions in your own words (who is it for, what have you actually seen, the riskiest
+assumption, the pre-mortem, what you'd stop doing). *Then* the agent researches and pushes back
+with at most five sourced challenges ("most card apps found people browse by date, not by
+name"). You revise or hold. Your thinking comes first for the same reason your forecast does:
+so the AI can't anchor it.
+
+At decision you're asked one more thing: **did your reason hold?** Yes, partly or no. Over time
+the report shows which kind of reasoning works for you:
+
+```text
+## What your reasons tell you
+
+| Your reason was                                | Bets | Hit rate | Brier  |
+|------------------------------------------------|------|----------|--------|
+| Observed (you'd seen users do or ask for it)   | 4    | 25%      | 0.245  |
+| Assumed                                        | 2    | 0%       | 0.4613 |
+
+| Before building                                | Bets | Hit rate | Brier  |
+|------------------------------------------------|------|----------|--------|
+| Sharpened (your answers, then AI pushback)     | 2    | 50%      | 0.125  |
+| Not sharpened                                  | 4    | 0%       | 0.4131 |
+
+|        | Reason held | Partly | Reason wrong |
+|--------|-------------|--------|--------------|
+| Hit    | 1           | 0      | 0            |
+| Missed | 0           | 2      | 3            |
+```
+
+*(The synthetic demo. Six bets is noise, and the report says so.)* The matrix is the
+interesting part. A hit with the wrong reason was luck, and a miss with the right reason can
+still have been a good call. The sharpening split is there so the ritual has to earn its keep:
+if sharpened bets don't do better for you, stop sharpening.
+
+## A feature record for everything that ships
+
+When a bet goes live, the skill writes a one-page **feature record** to
+`.bets/features/<id>.md`: what it's for, what was built, how it's measured, what it cost and how
+it turned out. It's refreshed at decision. That's the doc the next person (or agent) needs
+before changing or removing the feature, and nobody has to remember to write it.
+
+It's written by the AI but checked by the CLI, the same way memos are:
+
+- **Intent is quoted, never rewritten.** The hypothesis and your why appear word for word.
+  Describing the code is the AI's job; restating what you meant from the code is how intent
+  gets lost.
+- **Files must exist.** Every path in backticks must be one the feature changed or one that's
+  in the repo.
+- **Numbers must be facts.** Every number must match the bet, its readings or its cost.
+- **Five sections, at most 450 words.**
+
+```bash
+aikyu-bets doc group-gifts                       # the facts, as JSON, for the skill to write from
+aikyu-bets doc group-gifts --write record.md     # check and save
+aikyu-bets doc group-gifts --template            # a plain one, no AI needed
+```
+
+The HTML report gathers every record into a feature catalogue, and the discipline table counts
+shipped bets that still lack one. For an existing repo, retro bets plus records are how the
+documentation gets caught up.
 
 ## Already shipped? Start from your history
 
@@ -226,9 +304,9 @@ skill will run the queries and record the results for you.
 | `aikyu-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
 | `aikyu-bets history [--days 180] [--ref main] [--all] [--json]` | What already shipped on the default branch, and what the agent spent on it. Works before `init`. |
 | `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
-| `aikyu-bets open --title … --hypothesis … --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch |
+| `aikyu-bets open --title … --hypothesis … --why … --evidence observed\|assumed --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch. Optional: `--premortem`, `--riskiest`, `--sharpened`, `--challenge` (up to 5) |
 | `aikyu-bets open --retro --from <unit> [--from <unit>] … (no --p)` | Backfills a bet for a shipped feature, with its measured (and estimated) cost frozen in |
-| `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction) |
+| `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction, why or pre-mortem) |
 | `aikyu-bets ai-predict <id> --p 0.4 --model m [--why "…"]` | Seals an AI forecast; only before the bet goes live, only once, never printed back |
 | `aikyu-bets status` | The bet on this branch, and its effort so far |
 | `aikyu-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
@@ -236,7 +314,8 @@ skill will run the queries and record the results for you.
 | `aikyu-bets record <id> --metric m --value v --n n --method m [--baseline b]` | Adds a reading |
 | `aikyu-bets note <id> "text"` | Adds qualitative feedback (never changes the outcome) |
 | `aikyu-bets review <id> [--memo-file f] [--json]` | Evaluates, recommends, writes `.bets/reviews/<id>-<date>.md` |
-| `aikyu-bets decide <id> keep\|iterate\|kill\|extend --why "…"` | Records a person's decision |
+| `aikyu-bets decide <id> keep\|iterate\|kill\|extend --why "…" [--reasoning held\|partly\|wrong]` | Records a person's decision; `--reasoning` is required when the bet has a why |
+| `aikyu-bets doc <id> [--write file \| --template]` | Prints the facts for a feature record, or checks and saves one to `.bets/features/<id>.md` |
 | `aikyu-bets report [--since d] [--owner o] [--format md\|json\|html] [--out file]` | Track record, as markdown, JSON or one self-contained HTML page |
 | `aikyu-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
 
@@ -299,11 +378,14 @@ No API key is needed for any of this.
 | Review discipline | share of reviews done within 7 days of the review date; overdue bets |
 | Decision agreement | share of decisions matching the recommendation (shown, not scored) |
 | Retro bets | measured cost counts in every cost line; estimated cost is reported separately; excluded from every calibration measure |
+| Reasons | hit rate and Brier score split by evidence (observed vs assumed) and by sharpening, over resolved bets with a recorded why |
+| Did the reason hold | resolved bets counted by outcome (hit or not) × your answer at decision (held, partly, wrong) |
+| Feature records | shipped bets (live, in review or decided) with a record ÷ all shipped bets |
 
 | You vs the AI | over resolved bets that have a blind AI forecast: each side's Brier score, and who was closer per bet by \|p − o\| |
 
 **Keeping the AI forecast blind.** The skill never makes the forecast itself, because it heard
-your number. It runs `brief` (which leaves your prediction out) and hands only that to a separate
+your number. It runs `brief` (which leaves out your prediction, your why and your pre-mortem) and hands only that to a separate
 subagent, which records its forecast directly. The CLI refuses a forecast after `live` or a
 second one, never prints the number back, and keeps it hidden in `show` until a review that's
 due. It is hidden, not secret: it's in the bet's YAML, but by then your number is already locked.
@@ -316,7 +398,7 @@ you really are. That's the number to watch.
 | | |
 |---|---|
 | **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. For `history`, also `git log` of the default branch (subjects, dates, line counts, trailers). |
-| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, and `events.jsonl`, an append-only log of every action and who took it. |
+| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. |
 | **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast. Delete it any time. |
 | **Network** | None. v0.1 makes no network calls at all. |
 | **Secrets** | Never in `.bets/`. `aikyu-bets doctor` warns if anything there looks like a key. |
@@ -348,6 +430,8 @@ you really are. That's the number to watch.
 
 - v0.2: direct PostHog adapter (HogQL through the query API, flag comparison and before/after,
   rate-limit aware); `bets_*` tools in [AIKyu's MCP server](../mcp) for Claude Desktop.
+- When a team uses it: blind forecasts from each teammate, revealed together at review, so the
+  loudest voice doesn't set everyone's number.
 - Later: effort sources for other agents (Codex first: its logs carry branch and tokens) and
   OpenTelemetry for teams; a GitHub Action that comments the bet and its running cost on a
   feature's pull request.

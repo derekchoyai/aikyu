@@ -6,6 +6,13 @@ status: decided
 origin: forward
 retro: null
 hypothesis: Senders stuck on a blank card will finish more cards if we draft a message for them.
+reasoning:
+  why: Half of the cards people start are abandoned at the message step.
+  evidence: observed
+  riskiest_assumption: null
+  premortem: Drafts sound generic and recipients notice.
+  sharpened: false
+  ai_challenges: []
 primary_metric:
   name: card_completion_rate
   kind: rate
@@ -172,4 +179,9 @@ decision:
   at: 2026-09-05T12:00:00.000Z
   human_hours: null
   recommendation: iterate
+  reasoning_held: partly
 decided_at: 2026-09-05T12:00:00.000Z
+feature_record:
+  file: .bets/features/ai-message-draft.md
+  updated_at: 2026-12-03T12:00:00.000Z
+  source: template

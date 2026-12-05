@@ -6,6 +6,13 @@ status: live
 origin: forward
 retro: null
 hypothesis: Cards shared to Slack will bring in new senders.
+reasoning:
+  why: Teams already paste screenshots of cards into Slack.
+  evidence: observed
+  riskiest_assumption: null
+  premortem: Shares get seen but nobody clicks through.
+  sharpened: false
+  ai_challenges: []
 primary_metric:
   name: new_senders_from_share_30d
   kind: count
@@ -139,3 +146,7 @@ reviews:
     file: .bets/reviews/slack-share-2026-10-15.md
 decision: null
 decided_at: null
+feature_record:
+  file: .bets/features/slack-share.md
+  updated_at: 2026-12-03T12:00:00.000Z
+  source: template

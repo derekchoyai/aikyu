@@ -6,6 +6,16 @@ status: open
 origin: forward
 retro: null
 hypothesis: A short video will make cards feel more personal and raise replies.
+reasoning:
+  why: A video feels more personal than text.
+  evidence: assumed
+  riskiest_assumption: null
+  premortem: People don't like being on camera at work.
+  sharpened: true
+  ai_challenges:
+    - Workplace video features tend to have low recording rates because people dislike being on
+      camera.
+    - Upload failures on mobile networks are a common reason video features get pulled.
 primary_metric:
   name: reply_rate_7d
   kind: rate
@@ -105,3 +115,4 @@ effort:
 reviews: []
 decision: null
 decided_at: null
+feature_record: null

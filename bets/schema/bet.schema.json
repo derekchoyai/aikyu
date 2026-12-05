@@ -505,6 +505,85 @@
           }
         }
       ]
+    },
+    "reasoning": {
+      "description": "Why the person believes in the bet, in their own words, written before building. Never drafted by the AI; never shown to the blind forecaster.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "why",
+            "evidence"
+          ],
+          "properties": {
+            "why": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "evidence": {
+              "enum": [
+                "observed",
+                "assumed"
+              ]
+            },
+            "riskiest_assumption": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "premortem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "If this misses, the most likely reason."
+            },
+            "sharpened": {
+              "type": "boolean",
+              "description": "Went through the sharpen flow: the person's answers first, then AI pushback."
+            },
+            "ai_challenges": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "feature_record": {
+      "description": "The as-built feature record in .bets/features/.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "skill",
+                "template"
+              ]
+            }
+          }
+        }
+      ]
     }
   },
   "allOf": [

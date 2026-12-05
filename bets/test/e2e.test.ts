@@ -34,6 +34,11 @@ test("full loop through the CLI", () => {
   const openArgs = ["open", "--id", "x", "--title", "Private reaction recording", "--hypothesis", "Recipients who can react will thank more.",
     "--metric", "thank_you_rate_7d", "--threshold", "0.25", "--kill-at", "0.15", "--guardrail", "public_share_rate", "--limit", "0.2",
     "--review", "2026-11-30", "--p", "0.6"];
+  // The why is the person's, and required; so is saying what it rests on.
+  assert.match(run([...openArgs, "--policy-ok", "consent,regulated-claims"], "2026-11-01", 1), /--why is required/);
+  openArgs.push("--why", "Recipients already reply with emoji in support chats.");
+  assert.match(run([...openArgs, "--policy-ok", "consent,regulated-claims"], "2026-11-01", 1), /--evidence observed\|assumed is required/);
+  openArgs.push("--evidence", "observed", "--premortem", "People never find the react button.");
   // Policy must be confirmed rule by rule.
   assert.match(run(openArgs, "2026-11-01", 1), /--policy-ok consent,regulated-claims/);
   // If a never-test rule applies, the bet cannot open.
@@ -44,6 +49,8 @@ test("full loop through the CLI", () => {
   assert.equal(brief.hypothesis, "Recipients who can react will thank more.");
   assert.equal("prediction" in brief || "ai_prediction" in brief || "owner" in brief, false);
   assert.doesNotMatch(JSON.stringify(brief), /0\.6\b/);
+  // Nor the owner's reasons: they would anchor the forecaster.
+  assert.doesNotMatch(JSON.stringify(brief), /emoji|react button|observed/);
   const sealed = run(["ai-predict", "x", "--p", "0.35", "--model", "model-x", "--why", "Most new features miss."], "2026-11-01");
   assert.match(sealed, /Sealed an AI forecast/);
   assert.doesNotMatch(sealed, /0\.35|35%/);
@@ -84,10 +91,35 @@ test("full loop through the CLI", () => {
   assert.deepEqual(front.ai_prediction, { p: 0.35, model: "model-x", rationale: "Most new features miss." });
   assert.match(review, /blind AI forecast, model-x: 35%/);
 
-  run(["decide", "x", "keep", "--why", "It hit and people like it.", "--human-hours", "3", "--by", "derek"], "2026-12-01");
+  assert.match(run(["decide", "x", "keep", "--why", "It hit and people like it."], "2026-12-01", 1), /Did your reason hold\?.*emoji in support chats/s);
+  run(["decide", "x", "keep", "--why", "It hit and people like it.", "--human-hours", "3", "--by", "derek", "--reasoning", "held"], "2026-12-01");
   assert.match(run(["decide", "x", "kill", "--why", "changed mind"], "2026-12-02", 1), /already decided/);
   const bet = YAML.parse(readFileSync(join(repo, ".bets", "bets", "x.yaml"), "utf8"));
   assert.equal(bet.decision.value, "keep");
+  assert.equal(bet.decision.reasoning_held, "held");
+  assert.deepEqual(bet.reasoning, { why: "Recipients already reply with emoji in support chats.", evidence: "observed", riskiest_assumption: null, premortem: "People never find the react button.", sharpened: false, ai_challenges: [] });
+
+  // Feature record: the skill's version is checked; the template always passes.
+  assert.match(run(["list"], "2026-12-01"), /\bx\b.*missing/);
+  const facts = JSON.parse(run(["doc", "x"], "2026-12-01"));
+  assert.equal(facts.bet.reasoning.why, "Recipients already reply with emoji in support chats.");
+  assert.equal(facts.result.decision.reasoning_held, "held");
+  const rec = (body: string) => { const f = join(repo, "rec.md"); writeFileSync(f, body); return f; };
+  const sections = (intent: string) => `## What it's for\n\n${intent}\n\n## What was built\n\nA react button in \`src/react.ts\`.\n\n## How it's measured\n\nthank_you_rate_7d.\n\n## What it cost\n\n$0.56.\n\n## How it turned out\n\nHit at 31%.\n`;
+  const refused = run(["doc", "x", "--write", rec(sections("> Recipients like reacting.\n\nThey reply with emoji. It lifted thanks 40%."))], "2026-12-01", 1);
+  assert.match(refused, /quote the hypothesis word for word/);
+  assert.match(refused, /quote the owner's why word for word/);
+  assert.match(refused, /isn't in this feature's changes or the repo: src\/react\.ts|aren't in this feature's changes or the repo: src\/react\.ts/);
+  assert.match(refused, /not in the facts: 40%/);
+  mkdirSync(join(repo, "src"), { recursive: true });
+  writeFileSync(join(repo, "src", "react.ts"), "export {};\n");
+  assert.match(run(["doc", "x", "--write", rec(sections("> Recipients who can react will thank more.\n\n> Recipients already reply with emoji in support chats."))], "2026-12-01"), /Wrote .*features\/x\.md \(checked\)/);
+  assert.match(run(["list"], "2026-12-01"), /\bx\b.*\byes\b/);
+  assert.match(run(["doc", "x", "--template"], "2026-12-01"), /\(template\)/);
+  const saved = readFileSync(join(repo, ".bets", "features", "x.md"), "utf8");
+  assert.match(saved, /^---\nbet: x\n/);
+  assert.match(saved, /> Recipients already reply with emoji in support chats\./);
+  assert.match(saved, /Did the reason hold\? Yes/);
   assert.equal(bet.decision.recommendation, "keep");
   assert.equal(bet.status, "decided");
   assert.equal(Object.keys(bet.effort.sessions).length, 2);
@@ -100,7 +132,12 @@ test("full loop through the CLI", () => {
   assert.deepEqual([report.vs_ai.paired, report.vs_ai.your_brier, report.vs_ai.ai_brier, report.vs_ai.you_closer], [1, 0.16, 0.4225, 1]);
 
   const events = readFileSync(join(repo, ".bets", "events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).type);
-  assert.deepEqual(events, ["init", "open_refused", "open", "ai_predict", "review", "live", "record", "record", "note", "review", "decide"]);
+  assert.deepEqual(events, ["init", "open_refused", "open", "ai_predict", "review", "live", "record", "record", "note", "review", "decide", "doc", "doc"]);
+
+  const html = run(["report", "--format", "html"], "2026-12-01");
+  assert.match(html, /What your reasons tell you/);
+  assert.match(html, /Feature catalogue/);
+  assert.match(html, /<blockquote>Recipients already reply with emoji in support chats\.<\/blockquote>/);
   // Privacy: nothing from transcripts beyond counts, times, ids and model names.
   assert.doesNotMatch(readFileSync(join(repo, ".bets", "bets", "x.yaml"), "utf8"), /synthetic/);
 });
@@ -114,7 +151,7 @@ test("extend once, then a second extension needs --force", () => {
   };
   execFileSync("git", ["init", "-q", "-b", "feat/y"], { cwd: r2 });
   go(["init"], "2026-11-01");
-  go(["open", "--id", "y", "--title", "Y", "--hypothesis", "h", "--metric", "m", "--threshold", "0.3", "--kill-at", "0.1", "--guardrail", "g", "--tolerance", "0.1", "--review", "2026-11-30", "--p", "0.5", "--policy-ok", "consent,regulated-claims"], "2026-11-01");
+  go(["open", "--id", "y", "--title", "Y", "--hypothesis", "h", "--metric", "m", "--threshold", "0.3", "--kill-at", "0.1", "--guardrail", "g", "--tolerance", "0.1", "--review", "2026-11-30", "--p", "0.5", "--why", "w", "--evidence", "assumed", "--policy-ok", "consent,regulated-claims"], "2026-11-01");
   go(["live", "y", "--date", "2026-11-05"], "2026-11-05");
   assert.match(go(["ai-predict", "y", "--p", "0.5", "--model", "m"], "2026-11-06", 1), /before `aikyu-bets live`/);
   assert.match(go(["review", "y"], "2026-11-30"), /INCONCLUSIVE → recommends extend/);
@@ -173,6 +210,11 @@ test("backfill: history finds shipped work and its cost; a retro bet reviews it 
   assert.match(review, /MISS → recommends kill/);
   assert.match(readFileSync(join(r3, ".bets", "reviews", "search-2026-12-05.md"), "utf8"), /Retro bet: opened after the feature shipped/);
   go(["decide", "search", "kill", "--why", "Nobody searches."], "2026-12-05");
+  // A retro bet's record is built from the history units: the files the merge changed.
+  go(["doc", "search", "--template"], "2026-12-05");
+  const searchRec = readFileSync(join(r3, ".bets", "features", "search.md"), "utf8");
+  assert.match(searchRec, /`search\.txt` \(added\)/);
+  assert.match(searchRec, /opened after the feature shipped/);
 
   const report = JSON.parse(go(["report", "--format", "json"], "2026-12-05"));
   assert.deepEqual([report.resolved, report.brier, report.spend_on_killed_usd], [0, null, 2]);

@@ -78,10 +78,41 @@ const bets = [
     "2026-10-20", null, "2026-12-20", [], null],
 ];
 
+// What each builder believed and why, in their own words (synthetic), and whether it held.
+// [why, evidence, pre-mortem, sharpened, held at decision]
+const WHY = {
+  "bulk-send": ["Managers keep asking support how to thank a whole team at once.", "observed", "Managers send one generic card instead of several personal ones.", true, "held"],
+  "ai-message-draft": ["Half of the cards people start are abandoned at the message step.", "observed", "Drafts sound generic and recipients notice.", false, "partly"],
+  confetti: ["Celebration makes people feel good, and people who feel good reply.", "assumed", null, false, "wrong"],
+  "group-gifts": ["A few customers asked whether they could add a gift card.", "observed", "Paying together is too much friction for a thank-you.", true, "wrong"],
+  reminders: ["People forget birthdays, so a nudge means more cards.", "assumed", "Too many reminders and people unsubscribe.", false, "partly"],
+  "dark-mode": ["It is the most-voted request on our feedback board.", "observed", null, false, "wrong"],
+  "slack-share": ["Teams already paste screenshots of cards into Slack.", "observed", "Shares get seen but nobody clicks through.", false, null],
+  "video-cards": ["A video feels more personal than text.", "assumed", "People don't like being on camera at work.", true, null],
+};
+const CHALLENGES = {
+  "bulk-send": ["Bulk sends often replace personal notes rather than add to them; watch cards per recipient, not just per sender."],
+  "group-gifts": ["Group payment features usually see low completion: each extra payer is a drop-off point.", "Gift cards add refunds and support load that a thank-you app may not want."],
+  "video-cards": ["Workplace video features tend to have low recording rates because people dislike being on camera.", "Upload failures on mobile networks are a common reason video features get pulled."],
+};
+
 const AI = { "bulk-send": 0.55, "ai-message-draft": 0.45, confetti: 0.25, "group-gifts": 0.2, reminders: 0.5, "dark-mode": 0.25, "slack-share": 0.4, "video-cards": 0.45 };
 
+// Each feature ships as a merged branch, so its feature record has real commits and files.
+function ship(id, title, opened, live, lines) {
+  git(["checkout", "-qb", `feat/${id}`], `${opened}T12:00:00Z`);
+  mkdirSync(join(repo, "src"), { recursive: true });
+  writeFileSync(join(repo, "src", `${id}.ts`), `// ${title}\n`.repeat(lines));
+  git(["add", "src"], `${opened}T12:00:00Z`);
+  git(["commit", "-qm", `${title}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`], `${opened}T12:00:00Z`);
+  git(["checkout", "-q", "main"], `${live}T12:00:00Z`);
+  git(["merge", "-q", "--no-ff", `feat/${id}`, "-m", `Merge branch 'feat/${id}'`], `${live}T12:00:00Z`);
+}
+
 for (const [id, title, hyp, metric, threshold, kill, guard, limit, p, opened, live, review, readings, decision, why, cost, minutes, sessions, gdir] of bets) {
-  cli(opened, "open", "--id", id, "--title", title, "--hypothesis", hyp, "--metric", metric, "--threshold", String(threshold), "--kill-at", String(kill),
+  const [reason, evidence, premortem, sharpened] = WHY[id];
+  const reasonArgs = ["--why", reason, "--evidence", evidence, ...(premortem ? ["--premortem", premortem] : []), ...(sharpened ? ["--sharpened"] : []), ...(CHALLENGES[id] ?? []).flatMap((c) => ["--challenge", c])];
+  cli(opened, "open", "--id", id, "--title", title, "--hypothesis", hyp, ...reasonArgs, "--metric", metric, "--threshold", String(threshold), "--kill-at", String(kill),
     "--guardrail", guard, "--limit", String(limit), "--guardrail-direction", gdir ?? "decrease", "--review", review, "--p", String(p), "--branch", `feat/${id}`, ...ok,
     "--kind", metric.includes("_per_") ? "mean" : threshold >= 1 ? "count" : "rate",
     "--guardrail-kind", limit >= 1 ? "mean" : "rate");
@@ -89,13 +120,14 @@ for (const [id, title, hyp, metric, threshold, kill, guard, limit, p, opened, li
   cli(opened, "ai-predict", id, "--p", String(AI[id]), "--model", "claude-opus-5-5", "--why", "Synthetic demo forecast.");
   if (cost) effort(id, cost, minutes, sessions);
   if (!live) continue;
+  ship(id, title, opened, live, Math.round(cost * 9));
   cli(live, "live", id, "--date", live, "--flag", id);
   if (!readings.length) continue;
   const [[v, n, base], [gv, gn]] = readings;
   cli(review, "record", id, "--metric", metric, "--value", String(v), "--n", String(n), "--baseline", String(base), "--method", "flag_comparison", "--source", "demo (synthetic)");
   cli(review, "record", id, "--metric", guard, "--value", String(gv), "--n", String(gn), "--method", "flag_comparison", "--source", "demo (synthetic)");
   cli(review, "review", id);
-  if (decision) cli(review, "decide", id, decision, "--why", why, "--by", "sam");
+  if (decision) cli(review, "decide", id, decision, "--why", why, "--by", "sam", "--reasoning", WHY[id][4]);
   else cli(review, "decide", id, "extend", "--review", "2026-11-15", "--why", "Only 46 new senders; give it until mid-November.", "--by", "sam");
 }
 effort("slack-share", 14.1, 120, 3);
@@ -111,6 +143,9 @@ cli("2026-12-01", "record", "gift-wrap", "--metric", "reply_rate_7d", "--value",
 cli("2026-12-01", "record", "gift-wrap", "--metric", "load_time_p75_s", "--value", "2.9", "--n", "900", "--method", "before_after", "--from", "2026-11-01", "--source", "demo (synthetic)");
 cli("2026-12-01", "review", "gift-wrap");
 cli("2026-12-01", "decide", "gift-wrap", "kill", "--why", "Cards open slower and nobody replies more. It was fun to build.", "--by", "sam");
+
+// Feature records for everything that shipped (the plain template; in Claude Code the skill writes them).
+for (const id of [...bets.filter((b) => b[10]).map((b) => b[0]), "gift-wrap"]) cli("2026-12-03", "doc", id, "--template");
 
 const out = join(here, ".bets");
 rmSync(out, { recursive: true, force: true });

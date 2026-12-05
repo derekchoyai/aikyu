@@ -12,7 +12,8 @@ import { homedir, userInfo } from "node:os";
 import YAML from "yaml";
 
 import type { Bet, Direction, Evidence, MetricKind, Method } from "./model/types.js";
-import { DECISIONS, METHODS, STATUSES, ValidationError, validateBet } from "./model/validate.js";
+import { DECISIONS, EVIDENCE, METHODS, REASONING_HELD, STATUSES, ValidationError, validateBet } from "./model/validate.js";
+import { RECORD_RULES, RECORD_SECTIONS, checkRecord, templateRecord, type RecordFacts } from "./record/record.js";
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, type ApiCall } from "./effort/claude-code.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
@@ -211,11 +212,20 @@ async function cmdOpen(args: Args): Promise<void> {
       "no-branch": { type: "boolean" }, owner: { type: "string" }, "policy-ok": { type: "string" }, "policy-applies": { type: "string" },
       "effort-from": { type: "string" }, follows: { type: "string" },
       retro: { type: "boolean" }, from: { type: "string", multiple: true }, shipped: { type: "string" }, ref: { type: "string" },
+      why: { type: "string" }, evidence: { type: "string" }, riskiest: { type: "string" }, premortem: { type: "string" },
+      sharpened: { type: "boolean" }, challenge: { type: "string", multiple: true },
     },
   });
   const retro = !!values.retro;
   if (!retro && (values.from || values.shipped)) throw new UserError("--from and --shipped are for retro bets: add --retro.");
   if (retro && values.p) throw new UserError("A retro bet has no prediction: the feature has shipped, so the outcome may already be visible. Drop --p.");
+  const why = values.why?.trim();
+  if (!retro && !why) throw new UserError(`--why is required: one sentence, in your own words, on why you believe this will work. Not what it does; why it matters to the people it's for. (The AI never writes this part.)`);
+  const evidence = oneOf(values.evidence, EVIDENCE, "evidence");
+  if (why && !evidence) throw new UserError(`--evidence observed|assumed is required with --why: is your reason something you've seen users do or ask for (observed), or something you believe (assumed)? Both are fine; the track record will show which kind holds up.`);
+  if (!why && (evidence || values.riskiest || values.premortem || values.sharpened || values.challenge)) throw new UserError("--evidence, --riskiest, --premortem, --sharpened and --challenge go with --why.");
+  const challenges = (values.challenge ?? []).map((c) => c.trim()).filter(Boolean);
+  if (challenges.length > 5) throw new UserError("At most 5 --challenge entries: keep the ones that changed your mind or that you chose to ignore.");
   if (retro && values.branch) throw new UserError("A retro bet takes its effort from history units, not branches. Use --from branch:<name> (see `aikyu-bets history`).");
   const store = Store.open();
   const cfg = store.config();
@@ -270,6 +280,7 @@ async function cmdOpen(args: Args): Promise<void> {
     origin: retro ? "retro" : "forward",
     retro: retro ? { units: from!.units, shipped_at: shipped!, lines_changed: from!.lines_changed, ai_marked: from!.ai_marked, estimate: from!.estimate } : null,
     hypothesis,
+    reasoning: why ? { why, evidence: evidence!, riskiest_assumption: values.riskiest?.trim() || null, premortem: values.premortem?.trim() || null, sharpened: !!values.sharpened, ai_challenges: challenges } : null,
     primary_metric: {
       name: metric, kind: (oneOf(values.kind ?? "rate", ["rate", "count", "mean", "custom"] as const, "kind") as MetricKind),
       ...(values.event ? { event: values.event } : {}), ...(values["denominator-event"] ? { denominator_event: values["denominator-event"] } : {}),
@@ -290,10 +301,11 @@ async function cmdOpen(args: Args): Promise<void> {
     effort_from: retro ? from!.first ?? `${shipped}T00:00:00.000Z` : values["effort-from"] ? `${date(values["effort-from"], "effort-from")}T00:00:00.000Z` : at,
     live_at: retro ? shipped : null, policy_confirmations: pol.confirmations, sensitive_areas: sensitiveMatches(policy, title, values.description, hypothesis),
     extends: 0, evidence: [], effort: retro ? { updated_at: at, sessions: from!.sessions } : { updated_at: null, sessions: {} }, reviews: [], decision: null, decided_at: null,
+    feature_record: null,
   };
   validateBet(JSON.parse(JSON.stringify(bet)), `bet ${id}`);
   store.saveBet(bet);
-  store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, ...(retro ? { units: from!.units } : {}), policy_confirmations: pol.confirmations.map((c) => c.rule) });
+  store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, evidence: evidence ?? null, sharpened: !!values.sharpened, ...(retro ? { units: from!.units } : {}), policy_confirmations: pol.confirmations.map((c) => c.rule) });
   if (retro) {
     const t = totals(bet.effort.sessions);
     const e = bet.retro!.estimate;
@@ -323,11 +335,11 @@ function cmdList(args: Args): void {
   const store = Store.open();
   const today = todayStr();
   const bets = store.bets().filter((b) => (!status || b.status === status) && (!values.overdue || overdue(b, today)));
-  if (values.json) { console.log(JSON.stringify(bets.map((b) => ({ id: b.id, title: b.title, status: b.status, owner: b.owner, review_date: b.review_date, prediction: b.prediction, outcome: b.reviews.at(-1)?.outcome ?? null, decision: b.decision?.value ?? null, due: due(b, today), overdue: overdue(b, today) })), null, 2)); return; }
+  if (values.json) { console.log(JSON.stringify(bets.map((b) => ({ id: b.id, title: b.title, status: b.status, origin: b.origin, owner: b.owner, review_date: b.review_date, prediction: b.prediction, record: b.feature_record?.file ?? null, outcome: b.reviews.at(-1)?.outcome ?? null, decision: b.decision?.value ?? null, due: due(b, today), overdue: overdue(b, today) })), null, 2)); return; }
   if (!bets.length) { console.log("No bets yet. Open one before you build: aikyu-bets open --help"); return; }
-  console.log(table(["id", "status", "review", "p", "outcome", "decision", "cost", "owner"], bets.map((b) => [
+  console.log(table(["id", "status", "review", "p", "outcome", "decision", "cost", "record", "owner"], bets.map((b) => [
     b.id, b.status + (overdue(b, today) ? " (overdue)" : due(b, today) ? " (due)" : ""), b.review_date, b.origin === "retro" ? "retro" : pct(b.prediction),
-    b.reviews.at(-1)?.outcome ?? "-", b.decision?.value ?? "-", usd(totals(b.effort.sessions).cost_usd), b.owner,
+    b.reviews.at(-1)?.outcome ?? "-", b.decision?.value ?? "-", usd(totals(b.effort.sessions).cost_usd), b.feature_record ? "yes" : b.status === "open" || b.status === "draft" ? "-" : "missing", b.owner,
   ])));
 }
 
@@ -342,7 +354,7 @@ async function cmdShow(args: Args): Promise<void> {
 Owner ${bet.owner} · opened ${bet.created_at.slice(0, 10)} · live ${bet.live_at ?? "not yet"} · review ${bet.review_date} · ${bet.origin === "retro" ? `retro bet (shipped ${bet.retro?.shipped_at}, from ${bet.retro?.units.join(", ")}), no prediction` : `prediction ${pct(bet.prediction)}`}
 AI prediction: ${!bet.ai_prediction ? "none" : aiRevealed(bet) ? `${pct(bet.ai_prediction.p)} (${bet.ai_prediction.model})` : `sealed until review (${bet.ai_prediction.model})`}
 
-Hypothesis: ${bet.hypothesis.trim()}
+Hypothesis: ${bet.hypothesis.trim()}${bet.reasoning ? `\nWhy (${bet.reasoning.evidence}${bet.reasoning.sharpened ? ", sharpened" : ""}): ${bet.reasoning.why}${bet.reasoning.riskiest_assumption ? `\nRiskiest assumption: ${bet.reasoning.riskiest_assumption}` : ""}${bet.reasoning.premortem ? `\nPre-mortem: ${bet.reasoning.premortem}` : ""}` : ""}
 Decides it: ${pm.name} (${pm.kind}) ${pm.direction === "increase" ? ">=" : "<="} ${pm.threshold} within ${bet.window_days} days
 Kill rule:  ${bet.kill_rule}
 Guardrail:  ${g.name} (good direction: ${g.direction})${g.limit != null ? ` limit ${g.limit}` : ""}${g.tolerance != null ? ` tolerance ${g.tolerance * 100}%` : ""}
@@ -350,7 +362,8 @@ Links:      branches ${bet.links.branches.join(", ") || "none"}${bet.links.sessi
 
 Agent effort: ${effortLine(t)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
 ${bet.evidence.length ? "\nEvidence:\n" + bet.evidence.map((e) => e.note !== undefined ? `  note (${e.fetched_at.slice(0, 10)}): ${e.note}` : `  ${e.metric} = ${e.value} (baseline ${e.baseline ?? "-"}, n=${e.n ?? "?"}, ${e.method}, ${e.source})`).join("\n") : "\nNo evidence yet."}
-${bet.reviews.length ? `\nLatest review (${bet.reviews.at(-1)!.at.slice(0, 10)}): ${bet.reviews.at(-1)!.outcome}, recommends ${bet.reviews.at(-1)!.recommendation ?? "waiting"} · ${bet.reviews.at(-1)!.file}` : ""}${bet.decision ? `\nDecision: ${bet.decision.value} by ${bet.decision.by} on ${bet.decision.at.slice(0, 10)}: "${bet.decision.why}"` : ""}`);
+${bet.reviews.length ? `\nLatest review (${bet.reviews.at(-1)!.at.slice(0, 10)}): ${bet.reviews.at(-1)!.outcome}, recommends ${bet.reviews.at(-1)!.recommendation ?? "waiting"} · ${bet.reviews.at(-1)!.file}` : ""}${bet.decision ? `\nDecision: ${bet.decision.value} by ${bet.decision.by} on ${bet.decision.at.slice(0, 10)}: "${bet.decision.why}"${bet.decision.reasoning_held ? ` (reason held: ${bet.decision.reasoning_held})` : ""}` : ""}
+Feature record: ${bet.feature_record ? `${bet.feature_record.file} (${bet.feature_record.updated_at.slice(0, 10)})` : `none yet (aikyu-bets doc ${bet.id})`}`);
 }
 
 async function cmdStatus(args: Args): Promise<void> {
@@ -492,7 +505,7 @@ async function cmdReview(args: Args): Promise<void> {
 async function cmdDecide(args: Args): Promise<void> {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
-    options: { why: { type: "string" }, "human-hours": { type: "string" }, by: { type: "string" }, review: { type: "string" }, force: { type: "boolean" }, next: { type: "boolean" } },
+    options: { why: { type: "string" }, "human-hours": { type: "string" }, by: { type: "string" }, review: { type: "string" }, force: { type: "boolean" }, next: { type: "boolean" }, reasoning: { type: "string" } },
   });
   const store = Store.open();
   const policy = store.policy();
@@ -523,17 +536,20 @@ async function cmdDecide(args: Args): Promise<void> {
     return;
   }
 
+  const held = oneOf(values.reasoning, REASONING_HELD, "reasoning") ?? null;
+  if (bet.reasoning && !held) throw new UserError(`Did your reason hold? Add --reasoning held|partly|wrong. At open you said (${bet.reasoning.evidence}): "${bet.reasoning.why}"${bet.reasoning.premortem ? `\nYour pre-mortem: "${bet.reasoning.premortem}"` : ""}\nA hit for the wrong reason is luck; a miss for the right reason can still be a good call.`);
   bet.decided_at = nowIso();
   const effort = await refreshEffort(store, bet);
-  bet.decision = { value, why, by, at: bet.decided_at, human_hours: hours, recommendation: last.recommendation };
+  bet.decision = { value, why, by, at: bet.decided_at, human_hours: hours, recommendation: last.recommendation, reasoning_held: held };
   bet.status = "decided";
   store.saveBet(bet);
-  let add = `\n**${value.toUpperCase()}**, decided by ${by} on ${todayStr()}. Why: ${why}\n\nRecommendation on record: ${last.recommendation ?? "none"}. Agent effort at decision: ${effortLine(effort)}. Human hours: ${hours ?? "not given"}.\n`;
+  let add = `\n**${value.toUpperCase()}**, decided by ${by} on ${todayStr()}. Why: ${why}\n\nRecommendation on record: ${last.recommendation ?? "none"}.${held ? ` Reason at open held: ${held}.` : ""} Agent effort at decision: ${effortLine(effort)}. Human hours: ${hours ?? "not given"}.\n`;
   if (value === "kill") add += `\n### Removal checklist\n\nThe tool does not touch code. Work through these by hand:\n\n${KILL_CHECKLIST.map((c) => `- [ ] ${c}`).join("\n")}\n`;
   appendTo(reviewPath, add);
-  store.event("decide", bet.id, by, { value, why, human_hours: hours, recommendation: last.recommendation });
+  store.event("decide", bet.id, by, { value, why, human_hours: hours, recommendation: last.recommendation, reasoning_held: held });
   console.log(`Recorded: ${bet.id} → ${value}. ${value === last.recommendation ? "Matches" : "Differs from"} the recommendation (${last.recommendation ?? "none"}).`);
   if (value === "kill") console.log(`Removal checklist added to ${last.file}.`);
+  if (bet.feature_record) console.log(`Refresh the feature record: aikyu-bets doc ${bet.id} (then --write, or --template).`);
   if (value === "iterate" || values.next) console.log(`Open the next attempt with \`aikyu-bets open --follows ${bet.id} ...\` so the history links up.`);
 }
 
@@ -555,7 +571,7 @@ function aiView(bet: Bet): Bet["ai_prediction"] | "sealed until review" {
 
 /**
  * What an independent forecaster needs, and nothing more: never the owner's prediction,
- * the AI's own earlier forecast, evidence or effort. Hand this, and only this, to the
+ * the AI's own earlier forecast, their why or pre-mortem, evidence or effort. Hand this, and only this, to the
  * subagent making the blind forecast.
  */
 function cmdBrief(args: Args): void {
@@ -595,10 +611,99 @@ function cmdReport(args: Args): void {
   const store = Store.open();
   const format = oneOf(values.format ?? (values.out?.endsWith(".html") ? "html" : "md"), ["md", "json", "html"] as const, "format");
   const r = buildReport(store.bets(), { today: todayStr(), since: date(values.since, "since") ?? null, owner: values.owner ?? null });
-  const text = format === "json" ? JSON.stringify(r, null, 2) + "\n" : format === "html" ? renderHtml(r, { version: VERSION }) : renderReport(r);
+  const records: Record<string, string> = {};
+  if (format === "html") for (const b of store.bets()) if (b.feature_record) { try { records[b.id] = readFileSync(join(store.root, b.feature_record.file), "utf8"); } catch { /* moved or deleted */ } }
+  const text = format === "json" ? JSON.stringify(r, null, 2) + "\n" : format === "html" ? renderHtml(r, { version: VERSION, records }) : renderReport(r);
   if (!values.out) { process.stdout.write(text); return; }
   try { writeFileSync(values.out, text); } catch (e) { throw new IOError(`Could not write ${values.out}: ${(e as Error).message}`); }
   console.log(`Wrote ${values.out}${format === "html" ? ". It is one self-contained file: open it in a browser, attach it, or publish it as a static page." : "."}`);
+}
+
+/** What was built for a bet: its history units, commit subjects and changed files, from git. */
+async function builtFacts(store: Store, bet: Bet): Promise<RecordFacts["built"]> {
+  const root = store.root;
+  const git = (args: string[]) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }).toString();
+  let h: History | null = null;
+  try { h = await loadHistory(store, { since: bet.origin === "retro" ? null : addDays(bet.effort_from.slice(0, 10), -1) }); } catch { /* not a git repo, or no history */ }
+  const units = (h?.units ?? []).filter((u) => (bet.retro?.units ?? []).includes(u.id) || (u.branch !== null && bet.links.branches.includes(u.branch)));
+  const files = new Map<string, string>();
+  const subjects: string[] = [];
+  const addFiles = (out: string) => { for (const line of out.split("\n")) { const [st, ...rest] = line.split("\t"); if (st && rest.length) files.set(rest.at(-1)!, st[0]!); } };
+  for (const u of units) {
+    for (const sha of u.commits) {
+      try { addFiles(git(["diff", "--name-status", `${sha}^1`, sha])); } catch { try { addFiles(git(["show", "--name-status", "--format=", sha])); } catch { /* gone */ } }
+    }
+    if (!u.shipped_at && u.branch && h) {
+      try { addFiles(git(["diff", "--name-status", `${h.ref}...${u.branch}`])); subjects.push(...git(["log", "--format=%s", `${h.ref}..${u.branch}`]).split("\n").filter(Boolean).slice(0, 20)); } catch { /* branch not here */ }
+    }
+  }
+  // A linked branch with no agent sessions (so no unit) that still exists locally.
+  for (const br of bet.links.branches.filter((b) => !units.some((u) => u.branch === b)) ) {
+    if (!h) break;
+    try { addFiles(git(["diff", "--name-status", `${h.ref}...${br}`])); subjects.push(...git(["log", "--format=%s", `${h.ref}..${br}`]).split("\n").filter(Boolean).slice(0, 20)); } catch { /* not here */ }
+  }
+  // .bets/ is the ledger itself, not the feature.
+  const all = [...files.entries()].filter(([path]) => !path.startsWith(".bets/")).map(([path, status]) => ({ path, status })).sort((a, b) => a.path.localeCompare(b.path));
+  const lines = units.filter((u) => u.lines_changed != null);
+  return {
+    units: units.map((u) => ({ id: u.id, title: u.title, shipped_at: u.shipped_at, lines_changed: u.lines_changed, pr: u.pr })),
+    commit_subjects: [...new Set(subjects)], files: all.slice(0, 80), files_count: all.length,
+    lines_changed: lines.length ? lines.reduce((t, u) => t + u.lines_changed!, 0) : null,
+  };
+}
+
+async function recordFacts(store: Store, bet: Bet): Promise<RecordFacts> {
+  const t = totals(bet.effort.sessions);
+  const pm = bet.primary_metric, g = bet.guardrail;
+  const latest = (m: string) => [...bet.evidence].reverse().find((e) => e.metric === m && e.note === undefined);
+  const last = bet.reviews.at(-1);
+  return {
+    task: `Write the feature record for "${bet.title}": what it is for, what was actually built, how it is measured, what it cost and how it turned out. It is for whoever has to change or remove this feature next.`,
+    rules: RECORD_RULES, sections: RECORD_SECTIONS,
+    bet: {
+      id: bet.id, title: bet.title, origin: bet.origin, status: bet.status, owner: bet.owner, created_at: bet.created_at, live_at: bet.live_at, review_date: bet.review_date,
+      hypothesis: bet.hypothesis.trim(),
+      reasoning: bet.reasoning && { why: bet.reasoning.why, evidence: bet.reasoning.evidence, riskiest_assumption: bet.reasoning.riskiest_assumption, premortem: bet.reasoning.premortem, sharpened: bet.reasoning.sharpened },
+      prediction: bet.prediction,
+      primary_metric: { name: pm.name, direction: pm.direction, threshold: pm.threshold, kill_threshold: pm.kill_threshold },
+      guardrail: { name: g.name, direction: g.direction, limit: g.limit ?? null, tolerance: g.tolerance ?? null },
+      window_days: bet.window_days, kill_rule: bet.kill_rule,
+    },
+    built: await builtFacts(store, bet),
+    cost: {
+      measured_usd: Math.round(t.cost_usd * 100) / 100, sessions: t.sessions, active_minutes: t.active_minutes, total_tokens: t.total_tokens, unpriced_models: t.unpriced_models,
+      estimated: bet.retro?.estimate ? { cost_usd: bet.retro.estimate.cost_usd, low_usd: bet.retro.estimate.low_usd, high_usd: bet.retro.estimate.high_usd } : null,
+    },
+    result: {
+      latest_review: last ? { at: last.at, outcome: last.outcome, recommendation: last.recommendation } : null,
+      readings: [pm.name, g.name].map(latest).filter((e) => !!e).map((e) => ({ metric: e!.metric, value: e!.value, n: e!.n, baseline: e!.baseline ?? null, method: e!.method })),
+      notes: bet.evidence.filter((e) => e.note !== undefined).map((e) => e.note!),
+      decision: bet.decision && { value: bet.decision.value, why: bet.decision.why, by: bet.decision.by, at: bet.decision.at, reasoning_held: bet.decision.reasoning_held },
+    },
+    write_with: `aikyu-bets doc ${bet.id} --write <file.md>`,
+  };
+}
+
+async function cmdDoc(args: Args): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { write: { type: "string" }, template: { type: "boolean" } } });
+  const store = Store.open();
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets doc <id> [--write record.md | --template]"));
+  const facts = await recordFacts(store, bet);
+  if (!values.write && !values.template) { console.log(JSON.stringify(facts, null, 2)); return; }
+  if (values.write && values.template) throw new UserError("Pass --write <file> or --template, not both.");
+  const text = values.template ? templateRecord(facts) : readFileSync(values.write!, "utf8");
+  const problems = checkRecord(text, facts, (p) => existsSync(join(store.root, p)));
+  if (problems.length) throw new UserError(`The feature record can't be saved yet:\n${problems.map((x) => `  - ${x}`).join("\n")}`);
+  const source = values.template ? "template" : "skill";
+  const front = YAML.stringify({ bet: bet.id, title: bet.title, status: bet.status, outcome: bet.reviews.at(-1)?.outcome ?? null, decision: bet.decision?.value ?? null, updated_at: nowIso(), source: source === "skill" ? "skill (checked)" : "template", generated_by: `aikyu-bets ${VERSION}` }, { lineWidth: 100 });
+  const dir = join(store.dir, "features");
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${bet.id}.md`);
+  try { writeFileSync(path, `---\n${front}---\n\n${text.replace(/^---\n[\s\S]*?\n---\n\s*/, "").trim()}\n`); } catch (e) { throw new IOError(`Could not write ${path}: ${(e as Error).message}`); }
+  bet.feature_record = { file: relative(store.root, path), updated_at: nowIso(), source };
+  store.saveBet(bet);
+  store.event("doc", bet.id, actor(store), { source });
+  console.log(`Wrote ${relative(process.cwd(), path)} (${source === "skill" ? "checked" : "template"}).`);
 }
 
 async function cmdSpend(args: Args): Promise<void> {
@@ -694,14 +799,16 @@ const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 Already shipped    history · open --retro
 Before you build   init · open · brief · ai-predict
 While you build    status · link · spend
-When it ships      live
+When it ships      live · doc
 On review day      record · note · review · decide
 Over time          report · list · show · doctor
 
   aikyu-bets spend [--days 30] [--all]           What the agent spent, by branch. Works before init.
   aikyu-bets init [--owner name]
-  aikyu-bets open --title T --hypothesis H --metric M --threshold X --kill-at Y
+  aikyu-bets open --title T --hypothesis H --why "your reason" --evidence observed|assumed
+                 --metric M --threshold X --kill-at Y
                  --guardrail G (--limit L | --tolerance R) --review YYYY-MM-DD --p 0.6
+                 [--riskiest "..."] [--premortem "if it misses, the likely reason"] [--sharpened] [--challenge "..."]
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
                  [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id]
@@ -717,7 +824,8 @@ Over time          report · list · show · doctor
                  [--baseline B] [--source S] [--caveat text]
   aikyu-bets note <id> "text"
   aikyu-bets review <id> [--memo-file memo.md] [--json] [--no-memo]
-  aikyu-bets decide <id> keep|iterate|kill|extend --why "..." [--human-hours N] [--by name] [--review YYYY-MM-DD] [--force]
+  aikyu-bets decide <id> keep|iterate|kill|extend --why "..." [--reasoning held|partly|wrong] [--human-hours N] [--by name] [--review YYYY-MM-DD] [--force]
+  aikyu-bets doc <id> [--write record.md | --template]   Feature record: facts as JSON, or check and save one
   aikyu-bets report [--since YYYY-MM-DD] [--owner name] [--format md|json|html] [--out file]
   aikyu-bets list [--status s] [--overdue] [--json]
   aikyu-bets show <id> [--json]
@@ -745,6 +853,7 @@ export async function main(argv: string[]): Promise<number> {
       case "report": cmdReport(rest); return 0;
       case "spend": await cmdSpend(rest); return 0;
       case "history": await cmdHistory(rest); return 0;
+      case "doc": await cmdDoc(rest); return 0;
       case "doctor": return await cmdDoctor();
       case "--version": case "-v": console.log(VERSION); return 0;
       case undefined: case "help": case "--help": case "-h": console.log(HELP); return 0;

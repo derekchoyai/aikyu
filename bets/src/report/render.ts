@@ -50,6 +50,20 @@ export function renderReport(r: Report): string {
     if (v.by_model.length > 1) out.push("", mdTable(["AI model", "Bets", "Brier"], v.by_model.map((m) => [m.model, m.n, m.brier ?? "n/a"])));
     if (v.paired < 10) out.push("", "Fewer than 10 paired bets: too early to say who calls it better.");
   }
+  const rs = r.reasons;
+  if (rs.with_reasoning) {
+    const row = (label: string, x: { n: number; hit_rate: number | null; brier: number | null }) => [label, x.n, pct(x.hit_rate), x.brier ?? "n/a"];
+    out.push("", "## What your reasons tell you", "");
+    out.push(mdTable(["Your reason was", "Bets", "Hit rate", "Brier"], [row("Observed (you'd seen users do or ask for it)", rs.by_evidence.observed), row("Assumed", rs.by_evidence.assumed)]));
+    if (rs.by_sharpening.sharpened.n) out.push("", mdTable(["Before building", "Bets", "Hit rate", "Brier"], [row("Sharpened (your answers, then AI pushback)", rs.by_sharpening.sharpened), row("Not sharpened", rs.by_sharpening.not_sharpened)]));
+    const c = rs.reasoning_check;
+    if (c.checked) {
+      out.push("", "Did the reason hold? (your own account at decision)", "");
+      out.push(mdTable(["", "Reason held", "Partly", "Reason wrong"], [["Hit", c.hit_held, c.hit_partly, c.hit_wrong], ["Missed", c.miss_held, c.miss_partly, c.miss_wrong]]));
+      out.push("", "A hit with the wrong reason was luck. A miss with the right reason can still have been a good call.");
+    }
+    if (rs.with_reasoning < 10) out.push("", `Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.`);
+  }
   out.push("", "## What did it cost?", "");
   out.push(mdTable(["Measure", "Value", "Based on"], [
     ["Agent spend, all bets (API-equivalent)", usd(r.total_agent_cost_usd), `${r.bets} bet(s)`],
@@ -64,6 +78,7 @@ export function renderReport(r: Report): string {
     ["Overdue now", r.review_discipline.overdue.length ? r.review_discipline.overdue.join(", ") : "none", ""],
     ["Median days from review date to decision", r.median_days_to_decision ?? "n/a", `${r.decided.keep + r.decided.iterate + r.decided.kill} decision(s)`],
     ["Decisions that matched the recommendation", pct(r.decision_agreement.share), `${r.decision_agreement.decisions} decision(s)`],
+    ["Shipped bets with a feature record", r.records.needed ? `${r.records.written} of ${r.records.needed}` : "n/a", r.records.missing.length ? `missing: ${r.records.missing.join(", ")}` : ""],
   ]));
   out.push("", "High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.");
   out.push("", "Calibration is informative only. It does not change any AIKyu AI-Q score.");

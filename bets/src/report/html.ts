@@ -4,7 +4,8 @@
 // Every number here comes from the same Report object as the markdown and JSON output, and
 // every chart has a table twin, so nothing is readable only by hovering.
 
-import type { BetRow, Report } from "./calibration.js";
+import type { BetRow, Report, Split } from "./calibration.js";
+import { recordToHtml } from "../record/record.js";
 import { pct, usd } from "./render.js";
 
 const esc = (s: string | number) =>
@@ -110,7 +111,54 @@ function costBars(rows: BetRow[]): string {
 ${tableView("Agent spend per bet", ["Bet", "Agent spend (measured)", "Estimated, older work", "Status", "Decision"], rs.map((r) => [r.title + (r.origin === "retro" ? " (retro)" : ""), usd(r.cost_usd) + (r.unpriced_models.length ? " + unpriced" : ""), r.estimated_usd == null ? "-" : usd(r.estimated_usd), r.status, r.decision ?? "-"]))}`;
 }
 
-export function renderHtml(r: Report, opts: { version: string; title?: string }): string {
+/** Hit rate per group as a meter list: a name, a bar against 100%, and the figures. */
+function meterList(caption: string, rows: [string, Split][]): string {
+  const W = 720, L = 250, R = 560, rowH = 30;
+  const body = rows.map(([name, x], i) => {
+    const y = i * rowH;
+    const w = x.hit_rate == null ? 0 : x.hit_rate * (R - L);
+    const fig = x.n ? `${pct(x.hit_rate)} hit · n=${x.n}${x.brier != null ? ` · Brier ${x.brier}` : ""}` : "no resolved bets";
+    const tip = `${name}: ${fig}`;
+    return `<text class="row-label" x="${L - 12}" y="${y + 19}" text-anchor="end">${esc(name)}</text>
+<g class="hit" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"><rect class="hit-area" x="${L}" y="${y}" width="${R - L}" height="${rowH - 2}"/><rect class="track" x="${L}" y="${y + 9}" width="${R - L}" height="10" rx="3"/>${w > 0 ? `<rect class="bar" x="${L}" y="${y + 9}" width="${f(Math.max(4, w))}" height="10" rx="3"/>` : ""}</g>
+<text class="bar-value" x="${R + 10}" y="${y + 19}">${esc(fig)}</text>`;
+  }).join("\n");
+  return `<svg viewBox="0 0 ${W} ${rows.length * rowH}" role="img" aria-label="${esc(caption)}">${body}</svg>`;
+}
+
+function reasonsSection(r: Report): string {
+  const rs = r.reasons;
+  if (!rs.with_reasoning) return "";
+  const groups: [string, Split][] = [["Observed: you'd seen it", rs.by_evidence.observed], ["Assumed", rs.by_evidence.assumed]];
+  if (rs.by_sharpening.sharpened.n) groups.push(["Sharpened before building", rs.by_sharpening.sharpened], ["Not sharpened", rs.by_sharpening.not_sharpened]);
+  const c = rs.reasoning_check;
+  return `<section><h2>What your reasons tell you</h2>
+<p class="lede">Every bet records why you believed in it, and whether that was something you had seen users do or something you assumed. Which kind of reason holds up?</p>
+${meterList("Hit rate by kind of reason", groups)}
+${tableView("Hit rate by kind of reason", ["Group", "Bets", "Hit rate", "Brier"], groups.map(([n, x]) => [n, x.n, pct(x.hit_rate), x.brier ?? "n/a"]))}
+${c.checked ? `<h3>Did the reason hold?</h3><p class="lede">Your own account at decision. A hit with the wrong reason was luck; a miss with the right reason can still have been a good call.</p>
+<table><thead><tr><th scope="col"></th><th scope="col">Reason held</th><th scope="col">Partly</th><th scope="col">Reason wrong</th></tr></thead><tbody>
+<tr><th scope="row">Hit</th><td>${c.hit_held}</td><td>${c.hit_partly}</td><td>${c.hit_wrong}</td></tr>
+<tr><th scope="row">Missed</th><td>${c.miss_held}</td><td>${c.miss_partly}</td><td>${c.miss_wrong}</td></tr></tbody></table>` : ""}
+${rs.with_reasoning < 10 ? `<p class="note">Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.</p>` : ""}</section>`;
+}
+
+/** One entry per bet: the intent as written before building, then the as-built record. */
+function catalog(r: Report, records: Record<string, string>): string {
+  if (!r.rows.length) return "";
+  const items = [...r.rows].sort((a, b) => a.title.localeCompare(b.title)).map((b) => {
+    const state = b.decision ?? (b.outcome ? b.outcome.replace("_", " ") : b.status);
+    const rec = records[b.id];
+    return `<details class="feature"><summary><span class="f-title">${b.origin === "retro" ? "↺ " : ""}${esc(b.title)}</span><span class="f-meta">${esc(state)} · ${esc(usd(b.cost_usd))}${rec ? "" : " · no record yet"}</span></summary>
+${b.why ? `<p class="f-why"><span class="tag">${esc(b.evidence === "observed" ? "observed" : "assumed")}${b.sharpened ? " · sharpened" : ""}</span> ${esc(b.why)}</p>` : ""}
+${rec ? `<div class="record">${recordToHtml(rec)}</div>` : `<p class="note">No feature record yet. Run <code>aikyu-bets doc ${esc(b.id)}</code>, or ask the skill to write one.</p>`}</details>`;
+  }).join("\n");
+  return `<section><h2>Feature catalogue</h2>
+<p class="lede">What each feature was for, written before it was built, and what was actually built, written from the repo. ${r.records.written} of ${r.records.needed} shipped bet(s) have a record.</p>
+${items}</section>`;
+}
+
+export function renderHtml(r: Report, opts: { version: string; title?: string; records?: Record<string, string> }): string {
   const n = `${r.resolved} resolved`;
   const v = r.vs_ai;
   const tiles = [
@@ -175,6 +223,17 @@ svg .axis-title{font-size:12px}
 .you{fill:var(--series-1);stroke:var(--surface-1);stroke-width:2}
 .ai{fill:var(--series-2);stroke:var(--surface-1);stroke-width:2}
 .bar{fill:var(--series-1)}.bar.killed{fill:var(--killed)}
+.track{fill:var(--grid)}
+h3{font-size:15px;margin:16px 0 4px}
+details.feature{border-top:1px solid var(--grid);padding:10px 0}
+details.feature summary{cursor:pointer;display:flex;justify-content:space-between;gap:12px;list-style-position:outside}
+.f-title{font-weight:600}.f-meta{color:var(--text-secondary);font-size:13px;white-space:nowrap}
+.f-why{margin:8px 0}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--border);border-radius:999px;padding:0 8px;color:var(--text-secondary);margin-right:4px}
+.record h4{font-size:14px;margin:14px 0 4px}
+.record blockquote{margin:6px 0;padding:2px 12px;border-left:3px solid var(--axis);color:var(--text-primary)}
+.record p,.record ul{margin:6px 0}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--page);border:1px solid var(--border);border-radius:4px;padding:0 4px}
 .hit-area{fill:transparent}
 .hit{cursor:default;outline:none}
 .hit:hover .you,.hit:hover .ai,.hit:focus-visible .you,.hit:focus-visible .ai{r:8}
@@ -204,18 +263,21 @@ ${r.early_signal ? `<p class="banner">Fewer than 10 resolved bets: treat these a
 <p class="lede">Each row is a resolved bet. The closer a dot sits to the dark mark, the better that forecast was.</p>
 ${forecastStrip(r.rows)}</section>
 ${vsAi}
+${reasonsSection(r)}
 <section><h2>Calibration</h2>
 <p class="lede">When you said X%, how often did it hit?</p>
 ${calibrationChart(r)}</section>
 <section><h2>What it cost</h2>
 <p class="lede">Agent spend per bet, API-equivalent. On a subscription you pay a flat fee, not this.${r.unpriced_models.length ? ` Excludes models with no price entry: ${esc(r.unpriced_models.join(", "))}.` : ""}${r.retro.bets ? ` ↺ marks ${r.retro.bets} retro bet(s), backfilled for features that had already shipped; “+~” is an estimate for older work whose transcripts were gone, not included in the totals.` : ""}</p>
 ${costBars(r.rows)}</section>
+${catalog(r, opts.records ?? {})}
 <section><h2>Discipline</h2>
 <table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>
 <tr><th scope="row">Reviews done within 7 days of the review date</th><td>${pct(d.share)}</td><td>${d.reviews} review(s)</td></tr>
 <tr><th scope="row">Overdue now</th><td>${esc(d.overdue.length ? d.overdue.join(", ") : "none")}</td><td></td></tr>
 <tr><th scope="row">Median days from review date to decision</th><td>${r.median_days_to_decision ?? "n/a"}</td><td>${r.decided.keep + r.decided.iterate + r.decided.kill} decision(s)</td></tr>
 <tr><th scope="row">Decisions that matched the recommendation</th><td>${pct(r.decision_agreement.share)}</td><td>${r.decision_agreement.decisions} decision(s)</td></tr>
+<tr><th scope="row">Shipped bets with a feature record</th><td>${r.records.needed ? `${r.records.written} of ${r.records.needed}` : "n/a"}</td><td>${esc(r.records.missing.length ? `missing: ${r.records.missing.join(", ")}` : "")}</td></tr>
 </tbody></table>
 <p class="note">High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.</p></section>
 <footer>Made with aikyu-bets ${esc(opts.version)} from the files in .bets/. Brier score: mean of (prediction − outcome)², where outcome is 1 for a hit and 0 otherwise; always saying 50% scores 0.25. AI forecasts appear only after a bet's review is due. Calibration is informative only. It does not change any AIKyu AI-Q score.</footer>

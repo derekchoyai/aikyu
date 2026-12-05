@@ -13,6 +13,12 @@
 //   time to decide= median days from review date to decision
 //   discipline    = share of reviews done within 7 days of the review date then in force
 //   agreement     = share of decisions that matched the recommendation on record
+//   reasons       = over resolved forward bets with a recorded why: hit rate and Brier split by
+//                   evidence (observed / assumed) and by sharpened or not
+//   reason check  = over decided bets with a reasoning check: outcome (hit or not) × whether the
+//                   owner says the reason held. Hit + held = right for the right reason;
+//                   hit + wrong = lucky; miss + held = a sound call that didn't land
+//   records       = bets past open (live, in review, decided) that have a feature record
 //   you vs AI     = over resolved bets that also have a blind AI forecast: each side's Brier
 //                   score, and who was closer per bet (|p - o|, ties counted separately)
 
@@ -44,6 +50,11 @@ export interface BetRow {
   ai_sealed: boolean;
   outcome: Outcome | null;
   decision: DecisionValue | null;
+  why: string | null;
+  evidence: "observed" | "assumed" | null;
+  sharpened: boolean;
+  reasoning_held: "held" | "partly" | "wrong" | null;
+  record: string | null;
   cost_usd: number;
   /** Retro bets only: estimated cost of work whose transcripts were gone. Not in cost_usd. */
   estimated_usd: number | null;
@@ -53,6 +64,16 @@ export interface BetRow {
 /** Revealed by the first review that was due (an early "not due yet" review doesn't count), or a decision. */
 export function aiRevealed(bet: Bet): boolean {
   return bet.reviews.some((r) => r.recommendation !== null) || bet.decision !== null;
+}
+
+export interface Split { n: number; hit_rate: number | null; brier: number | null }
+
+export interface Reasons {
+  with_reasoning: number;
+  without_reasoning: number;
+  by_evidence: { observed: Split; assumed: Split };
+  by_sharpening: { sharpened: Split; not_sharpened: Split };
+  reasoning_check: { checked: number; hit_held: number; hit_partly: number; hit_wrong: number; miss_held: number; miss_partly: number; miss_wrong: number };
 }
 
 export interface Report {
@@ -78,6 +99,8 @@ export interface Report {
   vs_ai: VsAi;
   /** Bets backfilled for features that already shipped. Their cost counts; they never count toward calibration. */
   retro: { bets: number; measured_cost_usd: number; estimated_cost_usd: number; estimated_low_usd: number; estimated_high_usd: number };
+  reasons: Reasons;
+  records: { needed: number; written: number; missing: string[] };
   rows: BetRow[];
 }
 
@@ -154,6 +177,15 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
   const withRec = decided.filter((b) => b.decision!.recommendation != null);
   const matched = withRec.filter((b) => b.decision!.value === b.decision!.recommendation).length;
 
+  const split = (bs: Bet[]): Split => {
+    const ps = bs.map((b) => ({ p: b.prediction!, hit: latest(b)!.outcome === "hit" }));
+    return { n: ps.length, hit_rate: ps.length ? round(ps.filter((x) => x.hit).length / ps.length) : null, brier: brier(ps) };
+  };
+  const reasoned = resolved.filter((b) => b.reasoning);
+  const checked = bets.filter((b) => b.decision?.reasoning_held && ["hit", "miss", "guardrail_breach"].includes(latest(b)?.outcome ?? ""));
+  const cell = (hit: boolean, held: string) => checked.filter((b) => (latest(b)!.outcome === "hit") === hit && b.decision!.reasoning_held === held).length;
+  const pastOpen = bets.filter((b) => b.status === "live" || b.status === "in_review" || b.status === "decided");
+
   return {
     generated_on: opts.today,
     filters: { since: opts.since ?? null, owner: opts.owner ?? null },
@@ -176,6 +208,13 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
     decision_agreement: { decisions: withRec.length, matched, share: withRec.length ? round(matched / withRec.length) : null },
     vs_ai: vsAi(resolved.map((b) => ({ prediction: b.prediction!, ai: b.ai_prediction ?? null, hit: latest(b)!.outcome === "hit" }))),
     retro: { bets: retro.length, measured_cost_usd: round(retro.reduce((s, b) => s + cost(b), 0), 2), estimated_cost_usd: est("cost_usd"), estimated_low_usd: est("low_usd"), estimated_high_usd: est("high_usd") },
+    reasons: {
+      with_reasoning: reasoned.length, without_reasoning: resolved.length - reasoned.length,
+      by_evidence: { observed: split(reasoned.filter((b) => b.reasoning!.evidence === "observed")), assumed: split(reasoned.filter((b) => b.reasoning!.evidence === "assumed")) },
+      by_sharpening: { sharpened: split(reasoned.filter((b) => b.reasoning!.sharpened)), not_sharpened: split(reasoned.filter((b) => !b.reasoning!.sharpened)) },
+      reasoning_check: { checked: checked.length, hit_held: cell(true, "held"), hit_partly: cell(true, "partly"), hit_wrong: cell(true, "wrong"), miss_held: cell(false, "held"), miss_partly: cell(false, "partly"), miss_wrong: cell(false, "wrong") },
+    },
+    records: { needed: pastOpen.length, written: pastOpen.filter((b) => b.feature_record).length, missing: pastOpen.filter((b) => !b.feature_record).map((b) => b.id) },
     rows: bets.map((b) => {
       const t = totals(b.effort.sessions);
       const shown = b.ai_prediction && aiRevealed(b) ? { p: b.ai_prediction.p, model: b.ai_prediction.model } : null;
@@ -183,6 +222,8 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
         id: b.id, title: b.title, status: b.status, origin: b.origin ?? "forward", review_date: b.review_date, prediction: b.prediction,
         ai_prediction: shown, ai_sealed: !!b.ai_prediction && !shown,
         outcome: latest(b)?.outcome ?? null, decision: b.decision?.value ?? null,
+        why: b.reasoning?.why ?? null, evidence: b.reasoning?.evidence ?? null, sharpened: !!b.reasoning?.sharpened,
+        reasoning_held: b.decision?.reasoning_held ?? null, record: b.feature_record?.file ?? null,
         cost_usd: round(t.cost_usd, 2), estimated_usd: b.retro?.estimate?.cost_usd ?? null, unpriced_models: t.unpriced_models,
       };
     }),

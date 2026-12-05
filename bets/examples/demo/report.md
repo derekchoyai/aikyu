@@ -32,6 +32,29 @@ On 6 resolved bet(s), an AI made its own forecast without seeing yours.
 
 Fewer than 10 paired bets: too early to say who calls it better.
 
+## What your reasons tell you
+
+| Your reason was | Bets | Hit rate | Brier |
+|---|---|---|---|
+| Observed (you'd seen users do or ask for it) | 4 | 25% | 0.245 |
+| Assumed | 2 | 0% | 0.4613 |
+
+| Before building | Bets | Hit rate | Brier |
+|---|---|---|---|
+| Sharpened (your answers, then AI pushback) | 2 | 50% | 0.125 |
+| Not sharpened | 4 | 0% | 0.4131 |
+
+Did the reason hold? (your own account at decision)
+
+|  | Reason held | Partly | Reason wrong |
+|---|---|---|---|
+| Hit | 1 | 0 | 0 |
+| Missed | 0 | 2 | 3 |
+
+A hit with the wrong reason was luck. A miss with the right reason can still have been a good call.
+
+Based on 6 resolved bet(s) with a recorded reason: patterns this early can be noise.
+
 ## What did it cost?
 
 | Measure | Value | Based on |
@@ -50,6 +73,7 @@ Includes 1 retro bet(s), backfilled for features that had already shipped: $24.0
 | Overdue now | slack-share |  |
 | Median days from review date to decision | 0 | 7 decision(s) |
 | Decisions that matched the recommendation | 86% | 7 decision(s) |
+| Shipped bets with a feature record | 8 of 8 |  |
 
 High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.
 

@@ -6,6 +6,13 @@ status: decided
 origin: forward
 retro: null
 hypothesis: A reminder 3 days before a teammate's birthday will raise cards sent.
+reasoning:
+  why: People forget birthdays, so a nudge means more cards.
+  evidence: assumed
+  riskiest_assumption: null
+  premortem: Too many reminders and people unsubscribe.
+  sharpened: false
+  ai_challenges: []
 primary_metric:
   name: cards_per_sender_30d
   kind: mean
@@ -133,4 +140,9 @@ decision:
   at: 2026-10-01T12:00:00.000Z
   human_hours: null
   recommendation: iterate
+  reasoning_held: partly
 decided_at: 2026-10-01T12:00:00.000Z
+feature_record:
+  file: .bets/features/reminders.md
+  updated_at: 2026-12-03T12:00:00.000Z
+  source: template

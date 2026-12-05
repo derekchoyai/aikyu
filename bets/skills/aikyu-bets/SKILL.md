@@ -1,6 +1,6 @@
 ---
 name: aikyu-bets
-description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped".
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record".
 allowed-tools: Bash(aikyu-bets:*)
 ---
 
@@ -23,31 +23,45 @@ now; deciding what stays is the job. You run the ritual. The person decides.
    cost, outcome, Brier score or hit rate yourself. If `aikyu-bets` isn't installed, say how to
    install it (see the README) and stop.
 4. **Never paste API keys** into files or the conversation. Keys live in environment variables.
-5. **"Inconclusive" is a fine answer.** Low traffic is common. Say so instead of squinting at noise.
+5. **The why is theirs.** You draft metrics, thresholds and dates. You never draft the why, the
+   evidence for it, the riskiest assumption or the pre-mortem: ask, wait, and record their words.
+   An AI can research the what; only the person knows why it matters to their users, and a reason
+   they adopted from you teaches them nothing when it's scored.
+6. **"Inconclusive" is a fine answer.** Low traffic is common. Say so instead of squinting at noise.
 
 ## Voice
 
 Brief, warm, plain. A 60-second ritual, not an interview. One question at a time. **Draft, then
 confirm**: propose each answer from what they've already said, so they edit instead of write.
+The exception is rule 5: for the why, ask and wait.
 
 ## Opening a bet
 
 Trigger: they're about to build something ("I'm going to add X"), or ask to open a bet. If you
-notice a new feature branch with no bet, offer once ("Want to open a bet for this first? Six quick
+notice a new feature branch with no bet, offer once ("Want to open a bet for this first? A few quick
 questions.") and never nag.
 
 Ask in order, each with your drafted answer:
 
 1. **What, and for whom?** → `--title` (and `--description` if useful).
 2. **What do you expect to happen?** → `--hypothesis`, as "We believe X will cause Y for Z."
-3. **Which one number decides it, and what counts as a win?** → `--metric`, `--threshold`,
+3. **Why do you believe that?** Ask, don't draft. One sentence about the people it's for, not
+   about the feature ("support gets these tickets every week", not "search is useful") →
+   `--why`. Then: **is that something you've seen users do or ask for, or something you
+   believe?** → `--evidence observed|assumed`. Both are fine; say so. If they answer with a
+   feature description, ask once more: "And why would that matter to them?"
+4. **Which one number decides it, and what counts as a win?** → `--metric`, `--threshold`,
    `--direction`, `--kind` (rate, count, mean), and the event names if they use analytics.
    Suggest a window (default 21 days) and a review date that leaves room for launch plus the window.
-4. **What must not get worse?** → `--guardrail` with `--limit` (absolute) or `--tolerance`
+5. **What must not get worse?** → `--guardrail` with `--limit` (absolute) or `--tolerance`
    (relative to baseline, e.g. 0.1), and `--guardrail-direction` (its *good* direction).
-5. **What result means you remove it?** → `--kill-at`, a value of the primary metric.
-6. **How likely is it to hit, from 5% to 95%?** → `--p`. Don't anchor them: ask before you
-   offer a number, and never talk them up or down.
+6. **What result means you remove it?** → `--kill-at`, a value of the primary metric.
+7. **How likely is it to hit, from 5% to 95%?** → `--p`. Don't anchor them: ask before you
+   offer a number, and never talk them up or down. If `aikyu-bets report --format json` shows
+   resolved bets in the range they picked, tell them in one line, *after* they've said a number:
+   "Your 65-95% calls have hit 33% so far (3 bets). Keep 75%, or change it?" Their call.
+8. **Optional: if it misses, what's the most likely reason?** → `--premortem`. Ten seconds, and
+   it's the line they'll learn most from at review.
 
 Then the policy check. Run `cat .bets/policy.yaml`, read each `never_test` rule aloud in a
 short line, and ask whether any applies. If one applies, the bet can't open: say so, quoting the
@@ -56,12 +70,44 @@ rule. Otherwise pass the ids with `--policy-ok`. Don't try to be clever about it
 Open it:
 
 ```bash
-aikyu-bets open --title "..." --hypothesis "..." --metric thank_you_rate_7d --threshold 0.25 \
-  --kill-at 0.15 --guardrail public_share_rate --limit 0.2 --review 2027-01-15 --p 0.6 \
+aikyu-bets open --title "..." --hypothesis "..." --why "<their words>" --evidence observed \
+  --metric thank_you_rate_7d --threshold 0.25 --kill-at 0.15 --guardrail public_share_rate \
+  --limit 0.2 --review 2027-01-15 --p 0.6 --premortem "<their words>" \
   --policy-ok consent,regulated-claims
 ```
 
 The current branch is linked automatically. Show the CLI's three-line summary.
+
+### Sharpening a bigger bet (offer it; never force it)
+
+The quick ritual is for everyday features. Offer to sharpen, once, when the bet is bigger: they
+expect more than a day of agent work, it touches a sensitive area in `policy.yaml`, their recent
+bets in the same area missed, or they ask ("sharpen this", "is this worth building?"). If they
+say no, open the quick version without comment.
+
+Order matters, as with the blind forecast: **their thinking first, then yours.**
+
+1. **They answer first, in their own words, one question at a time.** Don't research yet, and
+   don't suggest answers.
+   - Who exactly is this for, and what do they do today instead?
+   - What have you actually seen (data, tickets, interviews, their own use), and what are you
+     assuming?
+   - What's the riskiest assumption: the one that, if false, sinks it? → `--riskiest`
+   - If it misses, what's the most likely reason? → `--premortem`
+   - What would you stop doing, or not build, to make room for this?
+   The main AIKyu skill's "think it through before you prompt" interview is the model for tone:
+   curious, short, no lectures.
+2. **Then you research and push back.** Use web search if you have it, and say where each point
+   comes from. Look for: the base rate for features like this (how often they move the metric),
+   prior art and what happened to it, how others measured it, and the usual ways it fails. Give
+   at most five **challenges**, each one sentence aimed at something they said ("You're assuming
+   people will type a name; most card apps found people browse by date instead (source)"). Not
+   answers, not a spec, not a list of best practices.
+3. **They revise or hold.** Ask what, if anything, changes: the why, the metric, the kill line,
+   the prediction, or whether to build it at all. Not building is a fine outcome; say so.
+4. Open with `--sharpened`, their final answers, and each challenge they found useful or chose to
+   ignore as `--challenge "<one sentence>"` (at most 5). The report will later show whether
+   sharpened bets do better: the ritual has to earn its keep too.
 
 ### The blind AI forecast (offer it; it's what makes the track record interesting)
 
@@ -70,7 +116,8 @@ scored. Over time the report answers "are you better than the model at calling w
 
 You have heard their number, so you can't make this forecast yourself. Ever. Instead:
 
-1. Run `aikyu-bets brief <id>`. It prints only what a forecaster may see (never their number).
+1. Run `aikyu-bets brief <id>`. It prints only what a forecaster may see (never their number,
+   their why or their pre-mortem).
 2. Start a subagent with your agent tool. Its whole prompt is the brief, plus: "You are an
    independent forecaster. Don't read .bets/ or any other file, and don't ask questions. Think
    about the base rate for ideas like this, then the specifics. Run the `record_with` command
@@ -94,6 +141,17 @@ to branches with no bet, once, without lecturing.
 
 When they say it shipped or you see the merge: `aikyu-bets live <id> [--flag key]`.
 
+Then write the **feature record**, the one page the next person (or agent) needs to change or
+remove this feature:
+
+1. `aikyu-bets doc <id>` prints the facts: the intent as written, the commits and changed files,
+   the cost, and any results so far.
+2. Write it with the five sections the facts list. Under "What it's for", quote the hypothesis
+   and their why **word for word**; never rewrite intent from the code. Describe what was built
+   from the commits and files, naming files in backticks. Use only numbers in the facts.
+3. Save it to a temp file and run `aikyu-bets doc <id> --write <file>`. If the CLI refuses it,
+   fix what it names. If you can't write one, `aikyu-bets doc <id> --template` writes a plain one.
+
 ## Reviewing
 
 Trigger: "review my bets", a due review at session start, or "did this work?".
@@ -115,18 +173,25 @@ Trigger: "review my bets", a due review at session start, or "did this work?".
    does, fix the memo, don't argue.
 4. **Ask for the decision.** "Keep, iterate, kill, or more time? And in one sentence, why?" Then:
    "Roughly how many hours did you personally spend on this, including review and testing?"
-   Record exactly what they said:
-   `aikyu-bets decide <id> <keep|iterate|kill|extend> --why "<their words>" --human-hours <n>`.
+   If the bet has a why (everything but extend), read it back with their pre-mortem and ask:
+   **"Did your reason hold: yes, partly, or no?"** Their call, not yours; if they ask for your
+   view, give it briefly, citing the readings and notes. A hit for the wrong reason is luck; say
+   so kindly if it comes up. Record exactly what they said:
+   `aikyu-bets decide <id> <keep|iterate|kill|extend> --why "<their words>" --reasoning held|partly|wrong --human-hours <n>`.
    For `extend`, add `--review <date>`. A second extension needs `--force` and a real reason;
    say why that rule exists if they hit it. For `kill`, mention the removal checklist written to
    the review file. For `iterate`, offer to open a follow-up bet with `--follows <id>`.
 
 If they disagree with the recommendation, that's fine and worth recording; don't push.
 
+5. **Refresh the feature record** with the result and decision, the same way as at launch.
+
 ## Track record
 
 `aikyu-bets report`. If they want something to look at or share, `aikyu-bets report --out
-track-record.html` writes one self-contained page. Lead with the number of resolved bets, then calibration in plain words
+track-record.html` writes one self-contained page, with a feature catalogue of every record.
+When there are enough bets with reasons, the most useful line is usually the observed-vs-assumed
+split ("bets built on things you'd seen hit 45%; assumptions hit 12%"). Lead with the number of resolved bets, then calibration in plain words
 ("When you said 75%, it hit 33% of the time"), then you vs the AI if there are paired bets,
 then cost per kept bet. Under 10 resolved bets,
 say these are early signals. Don't flatter and don't scold. Calibration is informative only and
@@ -157,7 +222,9 @@ look, each with an honest cost, and retro bets for the ones the person picks.
    the bar to keep it, the kill line, a guardrail, and the policy check. Then:
    `aikyu-bets open --retro --from <unit> [--from <unit> ...] --title ... --hypothesis ... --metric ... --threshold ... --kill-at ... --guardrail ... --limit ... --policy-ok <ids>`.
    Leave out `--p` and don't offer an AI forecast: the result may already be visible, so there's
-   nothing honest to forecast. The review date defaults to today.
+   nothing honest to forecast. A `--why` is optional for retro bets; if they give one, it needs
+   `--evidence` too. The review date defaults to today. Write a feature record for each
+   (`aikyu-bets doc`): for an existing repo, this is how documentation gets caught up.
 6. Then it's an ordinary review: record a recent reading (`--from` the start of the window you
    measured), `review`, and ask for the decision.
 7. Close with two things: retro bets build the cost ledger, not the track record, so open forward

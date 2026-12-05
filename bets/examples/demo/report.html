@@ -44,6 +44,17 @@ svg .axis-title{font-size:12px}
 .you{fill:var(--series-1);stroke:var(--surface-1);stroke-width:2}
 .ai{fill:var(--series-2);stroke:var(--surface-1);stroke-width:2}
 .bar{fill:var(--series-1)}.bar.killed{fill:var(--killed)}
+.track{fill:var(--grid)}
+h3{font-size:15px;margin:16px 0 4px}
+details.feature{border-top:1px solid var(--grid);padding:10px 0}
+details.feature summary{cursor:pointer;display:flex;justify-content:space-between;gap:12px;list-style-position:outside}
+.f-title{font-weight:600}.f-meta{color:var(--text-secondary);font-size:13px;white-space:nowrap}
+.f-why{margin:8px 0}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--border);border-radius:999px;padding:0 8px;color:var(--text-secondary);margin-right:4px}
+.record h4{font-size:14px;margin:14px 0 4px}
+.record blockquote{margin:6px 0;padding:2px 12px;border-left:3px solid var(--axis);color:var(--text-primary)}
+.record p,.record ul{margin:6px 0}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--page);border:1px solid var(--border);border-radius:4px;padding:0 4px}
 .hit-area{fill:transparent}
 .hit{cursor:default;outline:none}
 .hit:hover .you,.hit:hover .ai,.hit:focus-visible .you,.hit:focus-visible .ai{r:8}
@@ -113,6 +124,26 @@ footer{font-size:13px;margin-top:24px}
 <div class="tiles two"><div class="tile"><div class="tile-label">Your Brier</div><div class="tile-value">0.3171</div><div class="tile-note">closer on 1 bet(s)</div></div><div class="tile"><div class="tile-label">AI&#39;s Brier</div><div class="tile-value">0.1367</div><div class="tile-note">closer on 5 bet(s)</div></div></div>
 
 <p class="note">Fewer than 10 paired bets: too early to say who calls it better.</p></section>
+<section><h2>What your reasons tell you</h2>
+<p class="lede">Every bet records why you believed in it, and whether that was something you had seen users do or something you assumed. Which kind of reason holds up?</p>
+<svg viewBox="0 0 720 120" role="img" aria-label="Hit rate by kind of reason"><text class="row-label" x="238" y="19" text-anchor="end">Observed: you&#39;d seen it</text>
+<g class="hit" tabindex="0" role="img" aria-label="Observed: you&#39;d seen it: 25% hit · n=4 · Brier 0.245" data-tip="Observed: you&#39;d seen it: 25% hit · n=4 · Brier 0.245"><rect class="hit-area" x="250" y="0" width="310" height="28"/><rect class="track" x="250" y="9" width="310" height="10" rx="3"/><rect class="bar" x="250" y="9" width="77.5" height="10" rx="3"/></g>
+<text class="bar-value" x="570" y="19">25% hit · n=4 · Brier 0.245</text>
+<text class="row-label" x="238" y="49" text-anchor="end">Assumed</text>
+<g class="hit" tabindex="0" role="img" aria-label="Assumed: 0% hit · n=2 · Brier 0.4613" data-tip="Assumed: 0% hit · n=2 · Brier 0.4613"><rect class="hit-area" x="250" y="30" width="310" height="28"/><rect class="track" x="250" y="39" width="310" height="10" rx="3"/></g>
+<text class="bar-value" x="570" y="49">0% hit · n=2 · Brier 0.4613</text>
+<text class="row-label" x="238" y="79" text-anchor="end">Sharpened before building</text>
+<g class="hit" tabindex="0" role="img" aria-label="Sharpened before building: 50% hit · n=2 · Brier 0.125" data-tip="Sharpened before building: 50% hit · n=2 · Brier 0.125"><rect class="hit-area" x="250" y="60" width="310" height="28"/><rect class="track" x="250" y="69" width="310" height="10" rx="3"/><rect class="bar" x="250" y="69" width="155" height="10" rx="3"/></g>
+<text class="bar-value" x="570" y="79">50% hit · n=2 · Brier 0.125</text>
+<text class="row-label" x="238" y="109" text-anchor="end">Not sharpened</text>
+<g class="hit" tabindex="0" role="img" aria-label="Not sharpened: 0% hit · n=4 · Brier 0.4131" data-tip="Not sharpened: 0% hit · n=4 · Brier 0.4131"><rect class="hit-area" x="250" y="90" width="310" height="28"/><rect class="track" x="250" y="99" width="310" height="10" rx="3"/></g>
+<text class="bar-value" x="570" y="109">0% hit · n=4 · Brier 0.4131</text></svg>
+<details class="table-view"><summary>Show as a table</summary><table><caption>Hit rate by kind of reason</caption><thead><tr><th scope="col">Group</th><th scope="col">Bets</th><th scope="col">Hit rate</th><th scope="col">Brier</th></tr></thead><tbody><tr><th scope="row">Observed: you&#39;d seen it</th><td>4</td><td>25%</td><td>0.245</td></tr><tr><th scope="row">Assumed</th><td>2</td><td>0%</td><td>0.4613</td></tr><tr><th scope="row">Sharpened before building</th><td>2</td><td>50%</td><td>0.125</td></tr><tr><th scope="row">Not sharpened</th><td>4</td><td>0%</td><td>0.4131</td></tr></tbody></table></details>
+<h3>Did the reason hold?</h3><p class="lede">Your own account at decision. A hit with the wrong reason was luck; a miss with the right reason can still have been a good call.</p>
+<table><thead><tr><th scope="col"></th><th scope="col">Reason held</th><th scope="col">Partly</th><th scope="col">Reason wrong</th></tr></thead><tbody>
+<tr><th scope="row">Hit</th><td>1</td><td>0</td><td>0</td></tr>
+<tr><th scope="row">Missed</th><td>0</td><td>2</td><td>3</td></tr></tbody></table>
+<p class="note">Based on 6 resolved bet(s) with a recorded reason: patterns this early can be noise.</p></section>
 <section><h2>Calibration</h2>
 <p class="lede">When you said X%, how often did it hit?</p>
 <div class="calib"><svg viewBox="0 0 348 320" role="img" aria-label="Calibration: what you said against how often it hit"><line class="grid" x1="64" x2="64" y1="12" y2="272"/><line class="grid" x1="64" x2="324" y1="272" y2="272"/>
@@ -169,12 +200,259 @@ footer{font-size:13px;margin-top:24px}
 <text class="bar-value" x="231.44" y="246">$6.20</text>
 <text class="row-outcome" x="620" y="246">kill</text></svg>
 <details class="table-view"><summary>Show as a table</summary><table><caption>Agent spend per bet</caption><thead><tr><th scope="col">Bet</th><th scope="col">Agent spend (measured)</th><th scope="col">Estimated, older work</th><th scope="col">Status</th><th scope="col">Decision</th></tr></thead><tbody><tr><th scope="row">Chip in for a group gift</th><td>$64.90</td><td>-</td><td>decided</td><td>kill</td></tr><tr><th scope="row">Draft the card message with AI</th><td>$31.68</td><td>-</td><td>decided</td><td>iterate</td></tr><tr><th scope="row">Animated gift wrap (retro)</th><td>$24.00</td><td>-</td><td>decided</td><td>kill</td></tr><tr><th scope="row">Record a video card</th><td>$22.52</td><td>-</td><td>open</td><td>-</td></tr><tr><th scope="row">Send one card to a whole team</th><td>$18.40</td><td>-</td><td>decided</td><td>keep</td></tr><tr><th scope="row">Share a card to Slack</th><td>$14.10</td><td>-</td><td>live</td><td>-</td></tr><tr><th scope="row">Birthday reminders</th><td>$12.30</td><td>-</td><td>decided</td><td>iterate</td></tr><tr><th scope="row">Dark mode</th><td>$9.80</td><td>-</td><td>decided</td><td>iterate</td></tr><tr><th scope="row">Confetti when a card is opened</th><td>$6.20</td><td>-</td><td>decided</td><td>kill</td></tr></tbody></table></details></section>
+<section><h2>Feature catalogue</h2>
+<p class="lede">What each feature was for, written before it was built, and what was actually built, written from the repo. 8 of 8 shipped bet(s) have a record.</p>
+<details class="feature"><summary><span class="f-title">↺ Animated gift wrap</span><span class="f-meta">kill · $24.00</span></summary>
+
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>An unwrap animation makes getting a card feel special, so more recipients reply.</blockquote>
+<p>This is a retro bet: it was opened after the feature shipped, so the intent above was written in hindsight.</p>
+<h4>What was built</h4>
+<ul>
+<li>Animated gift wrap when a card is opened (shipped 2026-07-20, 640 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>gift-wrap.txt</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: reply_rate_7d at or above 0.2 within 21 days of launch.</li>
+<li>Kill: Remove if reply_rate_7d is below 0.12 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: load_time_p75_s must stay at or below 2.5.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $24.00 API-equivalent, measured over 1 session(s) and 27 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-12-01): guardrail breach, recommending kill.</p>
+<ul>
+<li>reply_rate_7d: 0.11 (n = 900, baseline 0.12, before after)</li>
+<li>load_time_p75_s: 2.9 (n = 900, baseline unknown, before after)</li>
+</ul>
+<p>Decision: <strong>kill</strong>, by sam on 2026-12-01. &quot;Cards open slower and nobody replies more. It was fun to build.&quot;</p></div></details>
+<details class="feature"><summary><span class="f-title">Birthday reminders</span><span class="f-meta">iterate · $12.30</span></summary>
+<p class="f-why"><span class="tag">assumed</span> People forget birthdays, so a nudge means more cards.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>A reminder 3 days before a teammate&#39;s birthday will raise cards sent.</blockquote>
+<p>Why, in sam&#39;s words (an assumption):</p>
+<blockquote>People forget birthdays, so a nudge means more cards.</blockquote>
+<p>If it missed, the likely reason given in advance: Too many reminders and people unsubscribe.</p>
+<h4>What was built</h4>
+<ul>
+<li>Birthday reminders (shipped 2026-09-06, 111 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/reminders.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: cards_per_sender_30d at or above 3.2 within 21 days of launch.</li>
+<li>Kill: Remove if cards_per_sender_30d is below 2 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: unsubscribe_rate must stay at or below 0.02.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $12.30 API-equivalent, measured over 3 session(s) and 95 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-10-01): guardrail breach, recommending iterate.</p>
+<ul>
+<li>cards_per_sender_30d: 3.5 (n = 1100, baseline 2.9, flag comparison)</li>
+<li>unsubscribe_rate: 0.034 (n = 1100, baseline unknown, flag comparison)</li>
+</ul>
+<p>Decision: <strong>iterate</strong>, by sam on 2026-10-01. &quot;Works, but too many people unsubscribed. Make reminders opt-in.&quot;</p>
+<p>Did the reason hold? Partly, by the owner&#39;s account.</p></div></details>
+<details class="feature"><summary><span class="f-title">Chip in for a group gift</span><span class="f-meta">kill · $64.90</span></summary>
+<p class="f-why"><span class="tag">observed · sharpened</span> A few customers asked whether they could add a gift card.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>Letting a group pool money for a gift card will raise revenue per card.</blockquote>
+<p>Why, in sam&#39;s words (based on something observed):</p>
+<blockquote>A few customers asked whether they could add a gift card.</blockquote>
+<p>If it missed, the likely reason given in advance: Paying together is too much friction for a thank-you.</p>
+<h4>What was built</h4>
+<ul>
+<li>Chip in for a group gift (shipped 2026-08-25, 584 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/group-gifts.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: gift_attach_rate at or above 0.08 within 21 days of launch.</li>
+<li>Kill: Remove if gift_attach_rate is below 0.03 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: refund_rate must stay at or below 0.05.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $64.90 API-equivalent, measured over 11 session(s) and 510 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-09-22): miss, recommending iterate.</p>
+<ul>
+<li>gift_attach_rate: 0.035 (n = 640, baseline 0, flag comparison)</li>
+<li>refund_rate: 0.03 (n = 120, baseline unknown, flag comparison)</li>
+</ul>
+<p>Decision: <strong>kill</strong>, by sam on 2026-09-22. &quot;Barely used and payments support cost was real.&quot;</p>
+<p>Did the reason hold? No, by the owner&#39;s account.</p></div></details>
+<details class="feature"><summary><span class="f-title">Confetti when a card is opened</span><span class="f-meta">kill · $6.20</span></summary>
+<p class="f-why"><span class="tag">assumed</span> Celebration makes people feel good, and people who feel good reply.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>A celebration animation will make recipients reply more often.</blockquote>
+<p>Why, in sam&#39;s words (an assumption):</p>
+<blockquote>Celebration makes people feel good, and people who feel good reply.</blockquote>
+<h4>What was built</h4>
+<ul>
+<li>Confetti when a card is opened (shipped 2026-08-14, 56 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/confetti.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: reply_rate_7d at or above 0.2 within 21 days of launch.</li>
+<li>Kill: Remove if reply_rate_7d is below 0.12 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: load_time_p75_s must stay at or below 2.5.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $6.20 API-equivalent, measured over 2 session(s) and 48 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-09-07): miss, recommending kill.</p>
+<ul>
+<li>reply_rate_7d: 0.11 (n = 950, baseline 0.12, flag comparison)</li>
+<li>load_time_p75_s: 2.1 (n = 950, baseline unknown, flag comparison)</li>
+</ul>
+<p>Decision: <strong>kill</strong>, by sam on 2026-09-07. &quot;No lift, and it was a guess dressed as a feature.&quot;</p>
+<p>Did the reason hold? No, by the owner&#39;s account.</p></div></details>
+<details class="feature"><summary><span class="f-title">Dark mode</span><span class="f-meta">iterate · $9.80</span></summary>
+<p class="f-why"><span class="tag">observed</span> It is the most-voted request on our feedback board.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>Dark mode will raise weekly active senders.</blockquote>
+<p>Why, in sam&#39;s words (based on something observed):</p>
+<blockquote>It is the most-voted request on our feedback board.</blockquote>
+<h4>What was built</h4>
+<ul>
+<li>Dark mode (shipped 2026-09-10, 88 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/dark-mode.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: weekly_active_senders at or above 900 within 21 days of launch.</li>
+<li>Kill: Remove if weekly_active_senders is below 700 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: crash_rate must stay at or below 0.01.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $9.80 API-equivalent, measured over 2 session(s) and 70 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-10-05): miss, recommending iterate.</p>
+<ul>
+<li>weekly_active_senders: 880 (n = 4000, baseline 870, flag comparison)</li>
+<li>crash_rate: 0.004 (n = 4000, baseline unknown, flag comparison)</li>
+</ul>
+<p>Decision: <strong>iterate</strong>, by sam on 2026-10-05. &quot;Flat. People asked for it, but it doesn&#39;t change behaviour. Leave it in, stop investing.&quot;</p>
+<p>Did the reason hold? No, by the owner&#39;s account.</p></div></details>
+<details class="feature"><summary><span class="f-title">Draft the card message with AI</span><span class="f-meta">iterate · $31.68</span></summary>
+<p class="f-why"><span class="tag">observed</span> Half of the cards people start are abandoned at the message step.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>Senders stuck on a blank card will finish more cards if we draft a message for them.</blockquote>
+<p>Why, in sam&#39;s words (based on something observed):</p>
+<blockquote>Half of the cards people start are abandoned at the message step.</blockquote>
+<p>If it missed, the likely reason given in advance: Drafts sound generic and recipients notice.</p>
+<h4>What was built</h4>
+<ul>
+<li>Draft the card message with AI (shipped 2026-08-12, 285 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/ai-message-draft.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: card_completion_rate at or above 0.6 within 21 days of launch.</li>
+<li>Kill: Remove if card_completion_rate is below 0.45 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: avg_message_chars must stay at or above 60.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $31.68 API-equivalent, measured over 6 session(s) and 260 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-09-05): guardrail breach, recommending iterate.</p>
+<ul>
+<li>card_completion_rate: 0.63 (n = 1410, baseline 0.52, flag comparison)</li>
+<li>avg_message_chars: 41 (n = 1410, baseline unknown, flag comparison)</li>
+</ul>
+<p>Decision: <strong>iterate</strong>, by sam on 2026-09-05. &quot;More cards finished, but they got generic. Fix the drafts before keeping.&quot;</p>
+<p>Did the reason hold? Partly, by the owner&#39;s account.</p></div></details>
+<details class="feature"><summary><span class="f-title">Record a video card</span><span class="f-meta">open · $22.52 · no record yet</span></summary>
+<p class="f-why"><span class="tag">assumed · sharpened</span> A video feels more personal than text.</p>
+<p class="note">No feature record yet. Run <code>aikyu-bets doc video-cards</code>, or ask the skill to write one.</p></details>
+<details class="feature"><summary><span class="f-title">Send one card to a whole team</span><span class="f-meta">keep · $18.40</span></summary>
+<p class="f-why"><span class="tag">observed · sharpened</span> Managers keep asking support how to thank a whole team at once.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>Managers who can send to a whole team at once will send more cards.</blockquote>
+<p>Why, in sam&#39;s words (based on something observed):</p>
+<blockquote>Managers keep asking support how to thank a whole team at once.</blockquote>
+<p>If it missed, the likely reason given in advance: Managers send one generic card instead of several personal ones.</p>
+<h4>What was built</h4>
+<ul>
+<li>Send one card to a whole team (shipped 2026-08-08, 166 lines changed)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/bulk-send.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: cards_per_sender_30d at or above 3 within 21 days of launch.</li>
+<li>Kill: Remove if cards_per_sender_30d is below 1.5 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: unsubscribe_rate must stay at or below 0.02.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $18.40 API-equivalent, measured over 4 session(s) and 142 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-09-01): hit, recommending keep.</p>
+<ul>
+<li>cards_per_sender_30d: 3.6 (n = 820, baseline 2.4, flag comparison)</li>
+<li>unsubscribe_rate: 0.011 (n = 820, baseline unknown, flag comparison)</li>
+</ul>
+<p>Decision: <strong>keep</strong>, by sam on 2026-09-01. &quot;Clear win and unsubscribes stayed flat.&quot;</p>
+<p>Did the reason hold? Yes, by the owner&#39;s account.</p></div></details>
+<details class="feature"><summary><span class="f-title">Share a card to Slack</span><span class="f-meta">inconclusive · $14.10</span></summary>
+<p class="f-why"><span class="tag">observed</span> Teams already paste screenshots of cards into Slack.</p>
+<div class="record"><h4>What it&#39;s for</h4>
+<blockquote>Cards shared to Slack will bring in new senders.</blockquote>
+<p>Why, in sam&#39;s words (based on something observed):</p>
+<blockquote>Teams already paste screenshots of cards into Slack.</blockquote>
+<p>If it missed, the likely reason given in advance: Shares get seen but nobody clicks through.</p>
+<h4>What was built</h4>
+<ul>
+<li>Share a card to Slack (shipped 2026-09-20)</li>
+</ul>
+<p>Files changed (1):</p>
+<ul>
+<li><code>src/slack-share.ts</code> (added)</li>
+</ul>
+<h4>How it&#39;s measured</h4>
+<ul>
+<li>Win: new_senders_from_share_30d at or above 40 within 21 days of launch.</li>
+<li>Kill: Remove if new_senders_from_share_30d is below 10 after 21 days with n &gt;= 100.</li>
+<li>Guardrail: spam_reports must stay at or below 3.</li>
+</ul>
+<h4>What it cost</h4>
+<p>Agent: $14.10 API-equivalent, measured over 3 session(s) and 120 active minutes.</p>
+<h4>How it turned out</h4>
+<p>Latest review (2026-10-15): inconclusive, recommending extend.</p>
+<ul>
+<li>new_senders_from_share_30d: 46 (n = 46, baseline 0, flag comparison)</li>
+<li>spam_reports: 1 (n = 46, baseline unknown, flag comparison)</li>
+</ul></div></details></section>
 <section><h2>Discipline</h2>
 <table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>
 <tr><th scope="row">Reviews done within 7 days of the review date</th><td>100%</td><td>8 review(s)</td></tr>
 <tr><th scope="row">Overdue now</th><td>slack-share</td><td></td></tr>
 <tr><th scope="row">Median days from review date to decision</th><td>0</td><td>7 decision(s)</td></tr>
 <tr><th scope="row">Decisions that matched the recommendation</th><td>86%</td><td>7 decision(s)</td></tr>
+<tr><th scope="row">Shipped bets with a feature record</th><td>8 of 8</td><td></td></tr>
 </tbody></table>
 <p class="note">High agreement is not automatically good: it can mean the rules were right, or that nobody pushed back.</p></section>
 <footer>Made with aikyu-bets 0.1.0 from the files in .bets/. Brier score: mean of (prediction − outcome)², where outcome is 1 for a hit and 0 otherwise; always saying 50% scores 0.25. AI forecasts appear only after a bet's review is due. Calibration is informative only. It does not change any AIKyu AI-Q score.</footer>

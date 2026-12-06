@@ -143,15 +143,33 @@ ${c.checked ? `<h3>Did the reason hold?</h3><p class="lede">Your own account at 
 ${rs.with_reasoning < 10 ? `<p class="note">Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.</p>` : ""}</section>`;
 }
 
+function demandSection(r: Report): string {
+  const dm = r.demand;
+  if (!dm.tests) return "";
+  const f = dm.followed;
+  return `<section><h2>Demand tests</h2>
+<p class="lede">Before building, the feature's ads ran against your current pitch at the same budget. Does interest from ads predict that the built feature works?</p>
+<table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>
+<tr><th scope="row">Demand tests that hit (clearly beat the current pitch)</th><td>${dm.resolved ? `${dm.hits} of ${dm.resolved}` : "n/a"}</td><td>${dm.tests} test(s)</td></tr>
+<tr><th scope="row">Ad spend on demand tests</th><td>${esc(usd(dm.ad_spend_usd))}</td><td></td></tr>
+<tr><th scope="row">All-in cost per kept bet (agent + ads)</th><td>${esc(usd(dm.all_in_cost_per_kept_usd))}</td><td>${r.decided.keep} kept</td></tr></tbody></table>
+${f.pairs ? `<h3>Did the demand test predict the built feature?</h3>
+<table><thead><tr><th scope="col"></th><th scope="col">Built feature hit</th><th scope="col">Built feature missed</th></tr></thead><tbody>
+<tr><th scope="row">Demand test hit</th><td>${f.demand_hit_build_hit}</td><td>${f.demand_hit_build_miss}</td></tr>
+<tr><th scope="row">Demand test missed</th><td>${f.demand_miss_build_hit}</td><td>${f.demand_miss_build_miss}</td></tr></tbody></table>
+<p class="note">Based on ${f.pairs} feature(s) built after a demand test. If hits don't predict hits, the ads are measuring the ad, not the feature.</p>` : ""}</section>`;
+}
+
 /** One entry per bet: the intent as written before building, then the as-built record. */
 function catalog(r: Report, records: Record<string, string>): string {
   if (!r.rows.length) return "";
   const items = [...r.rows].sort((a, b) => a.title.localeCompare(b.title)).map((b) => {
     const state = b.decision ?? (b.outcome ? b.outcome.replace("_", " ") : b.status);
     const rec = records[b.id];
-    return `<details class="feature"><summary><span class="f-title">${b.origin === "retro" ? "↺ " : ""}${esc(b.title)}</span><span class="f-meta">${esc(state)} · ${esc(usd(b.cost_usd))}${rec ? "" : " · no record yet"}</span></summary>
+    const demand = b.stage === "demand";
+    return `<details class="feature"><summary><span class="f-title">${b.origin === "retro" ? "↺ " : ""}${demand ? "Demand test: " : ""}${esc(b.title)}</span><span class="f-meta">${esc(state)} · ${esc(demand ? `${usd(b.ad_usd)} of ads` : usd(b.cost_usd))}${rec || demand ? "" : " · no record yet"}</span></summary>
 ${b.why ? `<p class="f-why"><span class="tag">${esc(b.evidence === "observed" ? "observed" : "assumed")}${b.sharpened ? " · sharpened" : ""}</span> ${esc(b.why)}</p>` : ""}
-${rec ? `<div class="record">${recordToHtml(rec)}</div>` : `<p class="note">No feature record yet. Run <code>aikyu-bets doc ${esc(b.id)}</code>, or ask the skill to write one.</p>`}</details>`;
+${demand ? `<p class="note">Ads only: nothing was built for this test.</p>` : rec ? `<div class="record">${recordToHtml(rec)}</div>` : `<p class="note">No feature record yet. Run <code>aikyu-bets doc ${esc(b.id)}</code>, or ask the skill to write one.</p>`}</details>`;
   }).join("\n");
   return `<section><h2>Feature catalogue</h2>
 <p class="lede">What each feature was for, written before it was built, and what was actually built, written from the repo. ${r.records.written} of ${r.records.needed} shipped bet(s) have a record.</p>
@@ -264,6 +282,7 @@ ${r.early_signal ? `<p class="banner">Fewer than 10 resolved bets: treat these a
 ${forecastStrip(r.rows)}</section>
 ${vsAi}
 ${reasonsSection(r)}
+${demandSection(r)}
 <section><h2>Calibration</h2>
 <p class="lede">When you said X%, how often did it hit?</p>
 ${calibrationChart(r)}</section>

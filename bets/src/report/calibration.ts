@@ -18,13 +18,21 @@
 //   reason check  = over decided bets with a reasoning check: outcome (hit or not) × whether the
 //                   owner says the reason held. Hit + held = right for the right reason;
 //                   hit + wrong = lucky; miss + held = a sound call that didn't land
-//   records       = bets past open (live, in review, decided) that have a feature record
+//   records       = build bets past open (live, in review, decided) that have a feature record
+//   demand tests  = bets with stage demand (ads for the feature vs the current pitch). They are
+//                   forecasts, so they count in calibration; their decisions aren't features, so
+//                   keep/iterate/kill counts and cost per kept bet use build bets only.
+//   demand → build= over build bets that follow a demand test (links.follows), both resolved:
+//                   demand outcome (hit or not) × build outcome (hit or not). Does interest from
+//                   ads predict that the built feature works?
+//   all-in cost   = (agent cost + ad spend) / build bets decided keep
 //   you vs AI     = over resolved bets that also have a blind AI forecast: each side's Brier
 //                   score, and who was closer per bet (|p - o|, ties counted separately)
 
 import type { Bet, DecisionValue, Outcome, Status } from "../model/types.js";
 import { addDays } from "../review/evaluate.js";
 import { totals } from "../effort/rollup.js";
+import { adSpend } from "../demand/bet.js";
 
 export interface Bucket { range: string; n: number; mean_prediction: number | null; hit_rate: number | null }
 
@@ -44,6 +52,7 @@ export interface BetRow {
   title: string;
   status: Status;
   origin: "forward" | "retro";
+  stage: "build" | "demand";
   review_date: string;
   prediction: number | null;
   ai_prediction: { p: number; model: string } | null;
@@ -56,6 +65,8 @@ export interface BetRow {
   reasoning_held: "held" | "partly" | "wrong" | null;
   record: string | null;
   cost_usd: number;
+  /** Demand tests only: ad spend so far, both arms. Not in cost_usd, which is agent cost. */
+  ad_usd: number | null;
   /** Retro bets only: estimated cost of work whose transcripts were gone. Not in cost_usd. */
   estimated_usd: number | null;
   unpriced_models: string[];
@@ -101,6 +112,12 @@ export interface Report {
   retro: { bets: number; measured_cost_usd: number; estimated_cost_usd: number; estimated_low_usd: number; estimated_high_usd: number };
   reasons: Reasons;
   records: { needed: number; written: number; missing: string[] };
+  demand: {
+    tests: number; resolved: number; hits: number; ad_spend_usd: number;
+    /** Build bets that followed a demand test, both resolved. */
+    followed: { pairs: number; demand_hit_build_hit: number; demand_hit_build_miss: number; demand_miss_build_hit: number; demand_miss_build_miss: number };
+    all_in_cost_per_kept_usd: number | null;
+  };
   rows: BetRow[];
 }
 
@@ -164,7 +181,8 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
   const cost = (b: Bet) => totals(b.effort.sessions).cost_usd;
   const unpriced = new Set<string>();
   bets.forEach((b) => totals(b.effort.sessions).unpriced_models.forEach((m) => unpriced.add(m)));
-  const decidedAs = (v: string) => bets.filter((b) => b.decision?.value === v);
+  // A demand test decided "keep" means "build it", not a kept feature.
+  const decidedAs = (v: string) => bets.filter((b) => b.stage !== "demand" && b.decision?.value === v);
   const totalCost = bets.reduce((s, b) => s + cost(b), 0);
   const kept = decidedAs("keep").length;
 
@@ -184,7 +202,16 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
   const reasoned = resolved.filter((b) => b.reasoning);
   const checked = bets.filter((b) => b.decision?.reasoning_held && ["hit", "miss", "guardrail_breach"].includes(latest(b)?.outcome ?? ""));
   const cell = (hit: boolean, held: string) => checked.filter((b) => (latest(b)!.outcome === "hit") === hit && b.decision!.reasoning_held === held).length;
-  const pastOpen = bets.filter((b) => b.status === "live" || b.status === "in_review" || b.status === "decided");
+  const pastOpen = bets.filter((b) => b.stage !== "demand" && (b.status === "live" || b.status === "in_review" || b.status === "decided"));
+  const demandBets = bets.filter((b) => b.stage === "demand");
+  const isResolved = (b: Bet) => ["hit", "miss", "guardrail_breach"].includes(latest(b)?.outcome ?? "");
+  const isHit = (b: Bet) => latest(b)?.outcome === "hit";
+  const adTotal = demandBets.reduce((s, b) => s + adSpend(b), 0);
+  const pairsDB = bets.flatMap((b) => {
+    const d = b.links.follows ? all.find((x) => x.id === b.links.follows && x.stage === "demand") : undefined;
+    return b.stage !== "demand" && d && isResolved(d) && isResolved(b) ? [{ d: isHit(d), b: isHit(b) }] : [];
+  });
+  const countDB = (d: boolean, b: boolean) => pairsDB.filter((x) => x.d === d && x.b === b).length;
 
   return {
     generated_on: opts.today,
@@ -215,16 +242,21 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
       reasoning_check: { checked: checked.length, hit_held: cell(true, "held"), hit_partly: cell(true, "partly"), hit_wrong: cell(true, "wrong"), miss_held: cell(false, "held"), miss_partly: cell(false, "partly"), miss_wrong: cell(false, "wrong") },
     },
     records: { needed: pastOpen.length, written: pastOpen.filter((b) => b.feature_record).length, missing: pastOpen.filter((b) => !b.feature_record).map((b) => b.id) },
+    demand: {
+      tests: demandBets.length, resolved: demandBets.filter(isResolved).length, hits: demandBets.filter(isHit).length, ad_spend_usd: round(adTotal, 2),
+      followed: { pairs: pairsDB.length, demand_hit_build_hit: countDB(true, true), demand_hit_build_miss: countDB(true, false), demand_miss_build_hit: countDB(false, true), demand_miss_build_miss: countDB(false, false) },
+      all_in_cost_per_kept_usd: kept ? round((totalCost + adTotal) / kept, 2) : null,
+    },
     rows: bets.map((b) => {
       const t = totals(b.effort.sessions);
       const shown = b.ai_prediction && aiRevealed(b) ? { p: b.ai_prediction.p, model: b.ai_prediction.model } : null;
       return {
-        id: b.id, title: b.title, status: b.status, origin: b.origin ?? "forward", review_date: b.review_date, prediction: b.prediction,
+        id: b.id, title: b.title, status: b.status, origin: b.origin ?? "forward", stage: b.stage ?? "build", review_date: b.review_date, prediction: b.prediction,
         ai_prediction: shown, ai_sealed: !!b.ai_prediction && !shown,
         outcome: latest(b)?.outcome ?? null, decision: b.decision?.value ?? null,
         why: b.reasoning?.why ?? null, evidence: b.reasoning?.evidence ?? null, sharpened: !!b.reasoning?.sharpened,
         reasoning_held: b.decision?.reasoning_held ?? null, record: b.feature_record?.file ?? null,
-        cost_usd: round(t.cost_usd, 2), estimated_usd: b.retro?.estimate?.cost_usd ?? null, unpriced_models: t.unpriced_models,
+        cost_usd: round(t.cost_usd, 2), ad_usd: b.stage === "demand" ? adSpend(b) : null, estimated_usd: b.retro?.estimate?.cost_usd ?? null, unpriced_models: t.unpriced_models,
       };
     }),
   };

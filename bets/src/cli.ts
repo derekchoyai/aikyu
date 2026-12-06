@@ -12,7 +12,9 @@ import { homedir, userInfo } from "node:os";
 import YAML from "yaml";
 
 import type { Bet, Direction, Evidence, MetricKind, Method } from "./model/types.js";
-import { DECISIONS, EVIDENCE, METHODS, REASONING_HELD, STATUSES, ValidationError, validateBet } from "./model/validate.js";
+import { DECISIONS, EVIDENCE, METHODS, REASONING_HELD, STAGES, STATUSES, ValidationError, validateBet } from "./model/validate.js";
+import { DEMAND_GUARDRAIL, DEMAND_METRIC, DEMAND_SPENT_SHARE, adSpend } from "./demand/bet.js";
+import { detectableLift, liftOf, plan as demandPlan } from "./demand/demand.js";
 import { RECORD_RULES, RECORD_SECTIONS, checkRecord, templateRecord, type RecordFacts } from "./record/record.js";
 import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./record/lookup.js";
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
@@ -215,9 +217,14 @@ async function cmdOpen(args: Args): Promise<void> {
       retro: { type: "boolean" }, from: { type: "string", multiple: true }, shipped: { type: "string" }, ref: { type: "string" },
       why: { type: "string" }, evidence: { type: "string" }, riskiest: { type: "string" }, premortem: { type: "string" },
       sharpened: { type: "boolean" }, challenge: { type: "string", multiple: true },
+      stage: { type: "string" }, control: { type: "string" }, budget: { type: "string" }, cpa: { type: "string" },
     },
   });
   const retro = !!values.retro;
+  const demand = oneOf(values.stage ?? "build", STAGES, "stage") === "demand";
+  if (demand && retro) throw new UserError("A demand test runs before anything is built, so it can't be a retro bet.");
+  if (!demand && (values.control || values.budget || values.cpa)) throw new UserError("--control, --budget and --cpa are for demand tests: add --stage demand.");
+  if (demand && (values.metric || values.guardrail || values.limit || values.tolerance || values.kind || values.direction)) throw new UserError(`A demand test's metric and guardrail are fixed: ${DEMAND_METRIC} (the feature ads' signups per dollar ÷ the control's), and ${DEMAND_GUARDRAIL} (the budget). Drop --metric, --guardrail, --limit, --tolerance, --kind and --direction.`);
   if (!retro && (values.from || values.shipped)) throw new UserError("--from and --shipped are for retro bets: add --retro.");
   if (retro && values.p) throw new UserError("A retro bet has no prediction: the feature has shipped, so the outcome may already be visible. Drop --p.");
   const why = values.why?.trim();
@@ -235,15 +242,21 @@ async function cmdOpen(args: Args): Promise<void> {
   const id = values.id ?? slug(title);
   if (store.hasBet(id)) throw new UserError(`A bet called "${id}" already exists. Pass --id to choose another.`);
   const hypothesis = need(values.hypothesis, `--hypothesis is required: "We believe <change> will cause <result> for <users>."`);
-  const metric = need(values.metric, "--metric is required: the one number that decides the bet (e.g. thank_you_rate_7d).");
+  const metric = demand ? DEMAND_METRIC : need(values.metric, "--metric is required: the one number that decides the bet (e.g. thank_you_rate_7d).");
   const direction = oneOf(values.direction ?? "increase", ["increase", "decrease"] as const, "direction") as Direction;
-  const threshold = need(num(values.threshold, "threshold"), "--threshold is required: what value of the metric counts as a win?");
-  const killAt = need(num(values["kill-at"], "kill-at"), `--kill-at is required: the value of ${metric} at which you'd remove the feature.`);
-  const guardrail = need(values.guardrail, "--guardrail is required: a metric that must not get worse.");
-  const limit = num(values.limit, "limit");
-  const tolerance = num(values.tolerance, "tolerance");
+  const threshold = need(num(values.threshold, "threshold"), demand ? "--threshold is required: the lift over the control that counts as a win, e.g. 2 for twice the signups per dollar." : "--threshold is required: what value of the metric counts as a win?");
+  if (demand && threshold <= 1) throw new UserError("A demand test's --threshold is a lift over the control, so it must be above 1 (e.g. 2 = twice the signups per dollar).");
+  const killAt = demand ? num(values["kill-at"], "kill-at") ?? 1 : need(num(values["kill-at"], "kill-at"), `--kill-at is required: the value of ${metric} at which you'd remove the feature.`);
+  const budget = demand ? need(num(values.budget, "budget"), "--budget is required for a demand test: the total ad spend for both arms, fixed before the ads run. `aikyu-bets budget --cpa <your cost per signup>` helps pick it.") : undefined;
+  if (budget !== undefined && !(budget > 0)) throw new UserError("--budget must be above 0.");
+  const control = demand ? need(values.control?.trim() || undefined, "--control is required: what the control ad says (your current pitch), so the feature has something to beat.") : undefined;
+  const cpa = num(values.cpa, "cpa");
+  if (cpa !== undefined && !(cpa > 0)) throw new UserError("--cpa must be above 0: what one signup costs today with your current ads.");
+  const guardrail = demand ? DEMAND_GUARDRAIL : need(values.guardrail, "--guardrail is required: a metric that must not get worse.");
+  const limit = demand ? Math.round(budget! * 1.1 * 100) / 100 : num(values.limit, "limit");
+  const tolerance = demand ? undefined : num(values.tolerance, "tolerance");
   if (limit === undefined && tolerance === undefined) throw new UserError("Give the guardrail a --limit (absolute bound) or a --tolerance (e.g. 0.1 = may not get more than 10% worse than baseline).");
-  const window = num(values.window, "window") ?? cfg.default_window_days;
+  const window = num(values.window, "window") ?? (demand ? 7 : cfg.default_window_days);
   const review = retro
     ? date(values.review, "review") ?? todayStr()
     : need(date(values.review, "review"), `--review YYYY-MM-DD is required: when will you read the result? Allow the ${window}-day window after launch.`);
@@ -279,23 +292,30 @@ async function cmdOpen(args: Args): Promise<void> {
   const bet: Bet = {
     id, title, ...(values.description ? { description: values.description } : {}), owner, created_at: at, status: retro ? "live" : "open",
     origin: retro ? "retro" : "forward",
+    stage: demand ? "demand" : "build",
+    demand: demand ? {
+      control: control!, budget_usd: budget!, readings: [],
+      plan: cpa !== undefined ? { control_cpa: cpa, detectable_lift: detectableLift({ control_cpa: cpa, total_usd: budget!, bar: threshold }) } : null,
+    } : null,
     retro: retro ? { units: from!.units, shipped_at: shipped!, lines_changed: from!.lines_changed, ai_marked: from!.ai_marked, estimate: from!.estimate } : null,
     hypothesis,
     reasoning: why ? { why, evidence: evidence!, riskiest_assumption: values.riskiest?.trim() || null, premortem: values.premortem?.trim() || null, sharpened: !!values.sharpened, ai_challenges: challenges } : null,
     primary_metric: {
-      name: metric, kind: (oneOf(values.kind ?? "rate", ["rate", "count", "mean", "custom"] as const, "kind") as MetricKind),
+      name: metric, kind: demand ? "custom" : (oneOf(values.kind ?? "rate", ["rate", "count", "mean", "custom"] as const, "kind") as MetricKind),
       ...(values.event ? { event: values.event } : {}), ...(values["denominator-event"] ? { denominator_event: values["denominator-event"] } : {}),
       ...(values.query ? { query: values.query } : {}), direction, threshold, kill_threshold: killAt,
     },
     guardrail: {
-      name: guardrail, kind: (oneOf(values["guardrail-kind"] ?? "rate", ["rate", "count", "mean", "custom"] as const, "guardrail-kind") as MetricKind),
+      name: guardrail, kind: demand ? "custom" : (oneOf(values["guardrail-kind"] ?? "rate", ["rate", "count", "mean", "custom"] as const, "guardrail-kind") as MetricKind),
       ...(values["guardrail-event"] ? { event: values["guardrail-event"] } : {}), ...(values["guardrail-denominator-event"] ? { denominator_event: values["guardrail-denominator-event"] } : {}),
       ...(values["guardrail-query"] ? { query: values["guardrail-query"] } : {}),
       direction: (oneOf(values["guardrail-direction"] ?? "decrease", ["increase", "decrease"] as const, "guardrail-direction") as Direction),
       ...(limit !== undefined ? { limit } : {}), ...(tolerance !== undefined ? { tolerance } : {}),
     },
     window_days: window, review_date: review,
-    kill_rule: values.kill ?? `Remove if ${metric} is ${killDir} ${killAt} after ${window} days with n >= ${policy.min_sample}.`,
+    kill_rule: values.kill ?? (demand
+      ? `Don't build it if the feature ads bring signups at below ${killAt}× the control's rate per dollar once the $${budget} budget is spent.`
+      : `Remove if ${metric} is ${killDir} ${killAt} after ${window} days with n >= ${policy.min_sample}.`),
     prediction: p,
     ai_prediction: null,
     links: { branches, sessions: [], flag: null, experiment: null, follows: values.follows ?? null },
@@ -306,7 +326,7 @@ async function cmdOpen(args: Args): Promise<void> {
   };
   validateBet(JSON.parse(JSON.stringify(bet)), `bet ${id}`);
   store.saveBet(bet);
-  store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, evidence: evidence ?? null, sharpened: !!values.sharpened, ...(retro ? { units: from!.units } : {}), policy_confirmations: pol.confirmations.map((c) => c.rule) });
+  store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, ...(demand ? { stage: "demand", budget_usd: budget } : {}), evidence: evidence ?? null, sharpened: !!values.sharpened, ...(retro ? { units: from!.units } : {}), policy_confirmations: pol.confirmations.map((c) => c.rule) });
   if (retro) {
     const t = totals(bet.effort.sessions);
     const e = bet.retro!.estimate;
@@ -314,6 +334,17 @@ async function cmdOpen(args: Args): Promise<void> {
 Win: ${metric} ${direction === "increase" ? ">=" : "<="} ${threshold}. Kill: ${direction === "increase" ? "below" : "above"} ${killAt}.
 Measured agent effort: ${effortLine(t)}${e ? `\nEstimated, older work with no transcripts: ${usd(e.cost_usd)} (range ${usd(e.low_usd)} to ${usd(e.high_usd)}). Kept apart from measured cost.` : ""}
 No prediction: retro bets never count toward calibration. Record a reading, then \`aikyu-bets review ${id}\`.`);
+    return;
+  }
+  if (demand) {
+    const pl = bet.demand!.plan;
+    console.log(`Opened demand test ${id} (review ${review}). Prediction ${Math.round(p! * 100)}%.
+Win: the feature ads bring at least ${threshold}× the control's signups per dollar, and the 95% interval clears 1×. Don't build: below ${killAt}×.
+Budget: $${budget} for both arms, split evenly, fixed now. Control: "${control}".${pl ? `
+At $${pl.control_cpa} per signup today, $${budget} catches a real lift of ${pl.detectable_lift === null ? "no size under 20×: raise the budget or lower the bar" : `about ${pl.detectable_lift}× or more`} 80% of the time. A real lift right at your ${threshold}× bar reads as a hit only about half the time.` : `
+Pass --cpa next time, or run \`aikyu-bets budget --cpa <cost per signup> --bar ${threshold}\`, to see what this budget can catch.`}
+Tag every link with utm_campaign=bet-${id}. Put all the feature ad versions in one arm, and judge them together.
+When the ads go out: \`aikyu-bets live ${id}\`. When they finish: \`aikyu-bets demand ${id} --feature-signups N --feature-spend USD --control-signups N --control-spend USD\`.`);
     return;
   }
   console.log(`Opened bet ${id} (review ${review}).${branches.length ? ` Branch ${branches.join(", ")} is linked.` : " No branch linked yet."}
@@ -363,10 +394,23 @@ Kill rule:  ${bet.kill_rule}
 Guardrail:  ${g.name} (good direction: ${g.direction})${g.limit != null ? ` limit ${g.limit}` : ""}${g.tolerance != null ? ` tolerance ${g.tolerance * 100}%` : ""}
 Links:      branches ${bet.links.branches.join(", ") || "none"}${bet.links.sessions.length ? ` · sessions ${bet.links.sessions.length}` : ""}${bet.links.flag ? ` · flag ${bet.links.flag}` : ""}${bet.links.experiment ? ` · experiment ${bet.links.experiment}` : ""}${bet.links.follows ? ` · follows ${bet.links.follows}` : ""}
 
-Agent effort: ${effortLine(t)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
+${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
 ${bet.evidence.length ? "\nEvidence:\n" + bet.evidence.map((e) => e.note !== undefined ? `  note (${e.fetched_at.slice(0, 10)}): ${e.note}` : `  ${e.metric} = ${e.value} (baseline ${e.baseline ?? "-"}, n=${e.n ?? "?"}, ${e.method}, ${e.source})`).join("\n") : "\nNo evidence yet."}
 ${bet.reviews.length ? `\nLatest review (${bet.reviews.at(-1)!.at.slice(0, 10)}): ${bet.reviews.at(-1)!.outcome}, recommends ${bet.reviews.at(-1)!.recommendation ?? "waiting"} · ${bet.reviews.at(-1)!.file}` : ""}${bet.decision ? `\nDecision: ${bet.decision.value} by ${bet.decision.by} on ${bet.decision.at.slice(0, 10)}: "${bet.decision.why}"${bet.decision.reasoning_held ? ` (reason held: ${bet.decision.reasoning_held})` : ""}` : ""}
-Feature record: ${bet.feature_record ? `${bet.feature_record.file} (${bet.feature_record.updated_at.slice(0, 10)})` : `none yet (aikyu-bets doc ${bet.id})`}`);
+${bet.stage === "demand" ? "Feature record: not needed (a demand test builds nothing)" : `Feature record: ${bet.feature_record ? `${bet.feature_record.file} (${bet.feature_record.updated_at.slice(0, 10)})` : `none yet (aikyu-bets doc ${bet.id})`}`}`);
+}
+
+/** The demand test's setup and latest totals, for `show`. */
+function demandLines(bet: Bet): string {
+  const d = bet.demand!;
+  const r = d.readings.at(-1);
+  let l: ReturnType<typeof liftOf> | null = null;
+  if (r) { try { l = liftOf(r.feature, r.control); } catch { /* no control signups yet */ } }
+  return [
+    `Demand test: feature ads vs the control "${d.control}", $${d.budget_usd} budget (spent $${adSpend(bet)}).`,
+    ...(d.plan ? [`  Planned at $${d.plan.control_cpa} per signup: catches a real lift of ${d.plan.detectable_lift === null ? "no size under 20×" : `about ${d.plan.detectable_lift}× or more`} 80% of the time.`] : []),
+    ...(r ? [`  So far: feature ${r.feature.signups} signup(s) on ${usd(r.feature.spend_usd)}, control ${r.control.signups} on ${usd(r.control.spend_usd)}${l ? `. Lift ${l.lift}× (95% interval ${l.low}× to ${l.high === null ? "unbounded" : `${l.high}×`})` : ""}.`] : ["  No ad results yet."]),
+  ].join("\n");
 }
 
 async function cmdStatus(args: Args): Promise<void> {
@@ -429,6 +473,7 @@ function cmdRecord(args: Args): void {
   });
   const store = Store.open();
   const bet = store.bet(need(positionals[0], "Usage: aikyu-bets record <id> --metric m --value v --n n --method m"));
+  if (bet.stage === "demand") throw new UserError(`${bet.id} is a demand test: record the ad results with \`aikyu-bets demand ${bet.id} --feature-signups N --feature-spend USD --control-signups N --control-spend USD\`, so the lift and its interval are worked out the same way every time.`);
   const metric = need(values.metric, `--metric is required (${bet.primary_metric.name} or ${bet.guardrail.name}).`);
   if (metric !== bet.primary_metric.name && metric !== bet.guardrail.name) throw new UserError(`${bet.id} has no metric "${metric}". Its metrics are ${bet.primary_metric.name} (primary) and ${bet.guardrail.name} (guardrail).`);
   const method = need(oneOf(values.method, METHODS, "method"), `--method is required: ${METHODS.join(", ")}.`) as Method;
@@ -447,6 +492,85 @@ function cmdRecord(args: Args): void {
   store.saveBet(bet);
   store.event("record", bet.id, actor(store), { metric, value: ev.value, n: ev.n, method, source: ev.source });
   console.log(`Recorded ${metric} = ${ev.value} (n=${ev.n ?? "unknown"}, ${method}) on ${bet.id}.${ev.n === null ? " Without n the outcome will be inconclusive." : ""}`);
+}
+
+/** What a demand test can detect for a budget, or what it costs to detect a lift. No ads needed. */
+function cmdBudget(args: Args): void {
+  const { values } = parseArgs({ args, options: { cpa: { type: "string" }, bar: { type: "string" }, lift: { type: "string" }, budget: { type: "string" }, power: { type: "string" }, json: { type: "boolean" } } });
+  const cpa = need(num(values.cpa, "cpa"), "--cpa is required: what one signup costs you today with your current ads, in USD (spend ÷ signups from a recent campaign).");
+  if (!(cpa > 0)) throw new UserError("--cpa must be above 0.");
+  const power = num(values.power, "power") ?? 0.8;
+  if (!(power > 0.5 && power < 1)) throw new UserError("--power is a probability between 0.5 and 1, e.g. 0.8.");
+  const bar = num(values.bar, "bar") ?? 1.5;
+  if (!(bar > 1)) throw new UserError("--bar must be above 1: the smallest lift over the control worth building, e.g. 1.5.");
+  const lift = num(values.lift, "lift");
+  if (lift !== undefined && !(lift > bar)) throw new UserError(`--lift must be above the bar (${bar}×): a real lift right at the bar reads as a hit only about half the time, however much you spend.`);
+  const budget = num(values.budget, "budget");
+  const lifts = lift !== undefined ? [lift] : [2, 3, 4].filter((l) => l > bar);
+  const plans = lifts.map((l) => ({ lift: l, plan: demandPlan({ control_cpa: cpa, lift: l, bar, power }) }));
+  const detectable = budget !== undefined ? detectableLift({ control_cpa: cpa, total_usd: budget, bar, power }) : null;
+  if (values.json) { console.log(JSON.stringify({ control_cpa: cpa, bar, power, plans, ...(budget !== undefined ? { budget_usd: budget, detectable_lift: detectable } : {}) }, null, 2)); return; }
+  console.log(`Demand test budget at $${cpa} per signup today, bar ${bar}× (a hit needs at least ${bar}× the control's signups per dollar and a 95% interval above 1×; equal spend per arm)\n`);
+  console.log(table(["if the real lift is", `budget for a ${Math.round(power * 100)}% chance of a hit`, "spend per arm", "signups you'd expect (control / feature)"], plans.map(({ lift: l, plan: pl }) => pl
+    ? [`${l}×`, usd(pl.total_usd), usd(pl.spend_per_arm_usd), `${Math.round(pl.expected_signups.control)} / ${Math.round(pl.expected_signups.feature)}`]
+    : [`${l}×`, "too close to the bar", "", ""])));
+  if (budget !== undefined) console.log(`\nWith $${budget} in total, a real lift of ${detectable === null ? "under 20× is unlikely to show up: raise the budget or lower the bar" : `about ${detectable}× or more shows up as a hit ${Math.round(power * 100)}% of the time`}.`);
+  console.log("\nSmall budgets only see big differences. That's fine early on: you're looking for a hook that's much stronger, not 20% better.");
+}
+
+/** Records a demand test's results so far: cumulative signups and spend for each arm. */
+function cmdDemand(args: Args): void {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true,
+    options: {
+      "feature-signups": { type: "string" }, "feature-spend": { type: "string" }, "feature-visitors": { type: "string" },
+      "control-signups": { type: "string" }, "control-spend": { type: "string" }, "control-visitors": { type: "string" },
+      from: { type: "string" }, to: { type: "string" }, source: { type: "string" },
+    },
+  });
+  const store = Store.open();
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD"));
+  if (bet.stage !== "demand") throw new UserError(`${bet.id} isn't a demand test. Use \`aikyu-bets record\` for its readings.`);
+  if (bet.decision && bet.decision.value !== "extend") throw new UserError(`${bet.id} is decided (${bet.decision.value}).`);
+  const whole = (v: string | undefined, name: string, required: boolean): number | null => {
+    const n = num(v, name);
+    if (n === undefined) { if (required) throw new UserError(`--${name} is required: totals so far, from the ad platform and your analytics.`); return null; }
+    if (!Number.isInteger(n) || n < 0) throw new UserError(`--${name} must be a whole number, 0 or more.`);
+    return n;
+  };
+  const money = (v: string | undefined, name: string): number => {
+    const n = need(num(v, name), `--${name} is required: ad spend so far for that arm, in USD.`);
+    if (!(n > 0)) throw new UserError(`--${name} must be above 0.`);
+    return n;
+  };
+  const feature = { signups: whole(values["feature-signups"], "feature-signups", true)!, spend_usd: money(values["feature-spend"], "feature-spend"), visitors: whole(values["feature-visitors"], "feature-visitors", false) };
+  const control = { signups: whole(values["control-signups"], "control-signups", true)!, spend_usd: money(values["control-spend"], "control-spend"), visitors: whole(values["control-visitors"], "control-visitors", false) };
+  const prev = bet.demand!.readings.at(-1);
+  if (prev && (feature.spend_usd < prev.feature.spend_usd || control.spend_usd < prev.control.spend_usd || feature.signups < prev.feature.signups || control.signups < prev.control.signups)) {
+    throw new UserError("Readings are running totals for the whole test, so they can't go down. Enter the totals since the ads started.");
+  }
+  const at = nowIso();
+  const from = date(values.from, "from") ?? bet.live_at ?? todayStr();
+  const to = date(values.to, "to") ?? todayStr();
+  const source = values.source ?? "manual";
+  bet.demand!.readings.push({ at, from, to, feature, control, source });
+  let l: ReturnType<typeof liftOf> | null = null;
+  try { l = liftOf(feature, control); } catch { /* no control signups yet: the lift can't be computed */ }
+  const spent = adSpend(bet);
+  const caveats = ["Ad test: signups per dollar compared with the control ad at the same budget. It measures interest from new people, not whether they'll use or pay for the feature."];
+  const totalSignups = feature.signups + control.signups;
+  bet.evidence.push({ metric: DEMAND_METRIC, value: l ? l.lift : null, baseline: 1, n: totalSignups, method: "ad_test", window: { from, to }, caveats, source, fetched_at: at });
+  bet.evidence.push({ metric: DEMAND_GUARDRAIL, value: spent, baseline: null, n: totalSignups, method: "ad_test", window: { from, to }, caveats: [], source, fetched_at: at });
+  store.saveBet(bet);
+  store.event("demand", bet.id, actor(store), { feature, control, lift: l?.lift ?? null, spend_usd: spent, source });
+  const budget = bet.demand!.budget_usd;
+  console.log(`Recorded ${bet.id}: $${spent} of the $${budget} budget spent, ${totalSignups} signup(s).`);
+  console.log(`  Feature ads: ${feature.signups} signup(s) on ${usd(feature.spend_usd)}${feature.signups ? `, ${usd(feature.spend_usd / feature.signups)} each` : ""}.`);
+  console.log(`  Control ad:  ${control.signups} signup(s) on ${usd(control.spend_usd)}${control.signups ? `, ${usd(control.spend_usd / control.signups)} each` : ""}.`);
+  if (l) console.log(`  Lift: ${l.lift}× the control's signups per dollar (95% interval ${l.low}× to ${l.high === null ? "unbounded" : `${l.high}×`}).`);
+  else console.log("  No lift yet: the control has no signups. Check the control's tracking.");
+  if (Math.abs(feature.spend_usd - control.spend_usd) > 0.2 * Math.max(feature.spend_usd, control.spend_usd)) console.log("  The arms' spend differs by more than 20%. The lift allows for it, but keep them even so both reach the same kind of audience.");
+  console.log(spent < budget * DEMAND_SPENT_SHARE ? `Keep going: the result is read once the budget is spent, not before.` : `Budget spent. Run \`aikyu-bets review ${bet.id}\`.`);
 }
 
 function cmdNote(args: Args): void {
@@ -846,6 +970,7 @@ const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 
 Already shipped    history · open --retro
 Before you build   init · similar · open · brief · ai-predict
+Test demand first  budget · open --stage demand · demand
 While you build    status · link · spend
 When it ships      live · doc · context
 On review day      record · note · review · decide
@@ -860,6 +985,10 @@ Over time          report · list · show · doctor
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
                  [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id]
+  aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]   What a demand test can catch, and what it costs
+  aikyu-bets open --stage demand --control "current pitch" --budget USD --threshold 2 [--cpa USD] ... (no --metric or --guardrail)
+                 Test interest with ads before building: feature ads vs your current pitch, same budget
+  aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD   Running totals
   aikyu-bets history [--days 180] [--ref main] [--all] [--json]   What already shipped and what it cost. Works before init.
   aikyu-bets open --retro --from <unit> [--from <unit>] [--shipped YYYY-MM-DD] [--review YYYY-MM-DD] --title ... (no --p)
                  Backfill a bet for a feature that already shipped, to review whether it earns its keep.
@@ -905,6 +1034,8 @@ export async function main(argv: string[]): Promise<number> {
       case "history": await cmdHistory(rest); return 0;
       case "doc": await cmdDoc(rest); return 0;
       case "context": cmdContext(rest); return 0;
+      case "budget": cmdBudget(rest); return 0;
+      case "demand": cmdDemand(rest); return 0;
       case "similar": cmdSimilar(rest); return 0;
       case "doctor": return await cmdDoctor();
       case "--version": case "-v": console.log(VERSION); return 0;

@@ -257,6 +257,57 @@ read them:
   gift-wrap: Animated gift wrap             kill   animation, open, card         "Cards open slower and nobody replies more. It was fun to build."
   ```
 
+## Test demand before you build
+
+Early on, a shipped feature gets too few users to read: most in-product bets come out
+inconclusive. So test the feature on *new* people first. Run ads for it next to your current
+best ad (the control), at the same budget, and compare **signups per dollar**. Building is cheap
+now; attention is what's scarce.
+
+```bash
+aikyu-bets budget --cpa 10 --budget 300      # what can $300 catch, at $10 a signup today?
+```
+
+```text
+if the real lift is  budget for a 80% chance of a hit  spend per arm  signups you'd expect (control / feature)
+2×                   $458.97                           $229.49        23 / 46
+3×                   $145.94                           $72.97         7 / 22
+4×                   $82.34                            $41.17         4 / 16
+
+With $300 in total, a real lift of about 2.29× or more shows up as a hit 80% of the time.
+```
+
+Small budgets only see big differences. That's fine early on: you're looking for a hook that's
+*much* stronger than your current pitch, not 20% better. The planner says so before you spend
+anything.
+
+```bash
+aikyu-bets open --stage demand --title "Group gifts" --hypothesis "…" --why "…" --evidence observed \
+  --control "Send a thank-you card in a minute" --budget 300 --threshold 1.5 --cpa 10 --p 0.3 --review …
+aikyu-bets live group-gifts
+aikyu-bets demand group-gifts --feature-signups 22 --feature-spend 150 --control-signups 8 --control-spend 150
+#   Lift: 2.75× the control's signups per dollar (95% interval 1.25× to 6.051×).
+```
+
+The rule is set before any ad runs:
+
+- **A hit needs both** a lift at or above your bar *and* a 95% interval that starts above 1×. A
+  lucky 4-signups-to-1 doesn't count.
+- **The test ends when the budget is spent**, not when it looks good. Overspending by more than
+  10% is a guardrail breach.
+- **All the feature's ad versions are judged together.** Picking the best of several noisy ads
+  after the fact inflates it.
+
+If it hits, build it as its own bet with `--follows <demand id>` and a metric on real use or
+revenue. Ad interest isn't use, so the report keeps asking the question that matters: **did the
+demand test predict the built feature?** If your demand hits don't become build hits, the ads are
+measuring the ad, and you should stop.
+
+Keep it honest: advertise a thin real version, or an early-access page that says it's coming.
+Never claim it exists, and never take payment for something that doesn't. Ad platforms require
+the landing page to match the ad. The skill drafts the ad versions; the why and the bar are
+yours. More in [docs/demand-tests.md](docs/demand-tests.md).
+
 ## Already shipped? Start from your history
 
 Most repos weren't started with bets. `aikyu-bets history` reads what already landed on your
@@ -359,6 +410,9 @@ skill will run the queries and record the results for you.
 | `aikyu-bets doc <id> [--write file \| --template]` | Prints the facts for a feature record, or checks and saves one to `.bets/features/<id>.md` |
 | `aikyu-bets context <file>… [--json]` | Which feature a file belongs to, and what to know before changing it (the hook uses this) |
 | `aikyu-bets similar "<idea>" [--json]` | Earlier bets that look like a new idea, and what was decided |
+| `aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]` | What a demand test can catch for a budget, or what catching a lift costs |
+| `aikyu-bets open --stage demand --control "…" --budget USD --threshold 1.5 [--cpa USD] …` | Opens a demand test: feature ads vs your current pitch, before building |
+| `aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD` | Records a demand test's running totals and works out the lift |
 | `aikyu-bets report [--since d] [--owner o] [--format md\|json\|html] [--out file]` | Track record, as markdown, JSON or one self-contained HTML page |
 | `aikyu-bets list`, `show <id>`, `doctor` | Ledger, details, setup checks |
 
@@ -424,6 +478,11 @@ No API key is needed for any of this.
 | Reasons | hit rate and Brier score split by evidence (observed vs assumed) and by sharpening, over resolved bets with a recorded why |
 | Did the reason hold | resolved bets counted by outcome (hit or not) × your answer at decision (held, partly, wrong) |
 | Feature records | shipped bets (live, in review or decided) with a record ÷ all shipped bets |
+| Demand lift | (feature signups ÷ feature spend) ÷ (control signups ÷ control spend). Given k signups in all, the feature's share is binomial, so the 95% interval is a Wilson interval on that share mapped back to a lift, and the p-value is an exact binomial tail |
+| Demand hit | lift ≥ the bar **and** the interval's low end > 1×, once at least 90% of the budget is spent |
+| Demand budget | the chance of a hit under exactly that rule, summed over Poisson signup counts for each arm (checked against simulation); bisection for the spend that reaches 80% |
+| Demand → build | build bets that follow a demand test, both resolved: demand hit or not × build hit or not |
+| All-in cost per kept bet | (agent cost + ad spend) ÷ build bets decided keep. A demand test's "keep" means "build it", so it isn't a kept feature |
 
 | You vs the AI | over resolved bets that have a blind AI forecast: each side's Brier score, and who was closer per bet by \|p − o\| |
 
@@ -465,6 +524,10 @@ you really are. That's the number to watch.
 - **The transcript format isn't a public contract.** It was checked on 2026-12-03. If Claude
   Code changes it, `aikyu-bets doctor` is the first place it will show.
 - **Effort is Claude Code only**, on linked branches. Your own time is self-reported at decision.
+- **Demand tests measure interest, and the ad too.** A great ad for a weak feature wins. Judging
+  all versions together helps; the demand → build table tells you if it's working. Ad platforms
+  also steer each ad to whoever clicks, so two ad sets can reach different people: use the
+  platform's own A/B split where it has one.
 - **History estimates are rough.** Lines changed is a weak proxy: a one-line fix can take an
   hour of agent time. Estimates come as a range, are kept apart from measured cost, and are only
   made from your own repo's rate.

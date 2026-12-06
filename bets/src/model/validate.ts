@@ -47,7 +47,8 @@ class Checker {
 const KINDS = ["rate", "count", "mean", "custom"] as const;
 const DIRS = ["increase", "decrease"] as const;
 export const STATUSES = ["draft", "open", "live", "in_review", "decided"] as const;
-export const METHODS = ["experiment", "flag_comparison", "before_after", "manual"] as const;
+export const METHODS = ["experiment", "flag_comparison", "before_after", "manual", "ad_test"] as const;
+export const STAGES = ["build", "demand"] as const;
 export const DECISIONS = ["keep", "iterate", "kill", "extend"] as const;
 export const ORIGINS = ["forward", "retro"] as const;
 export const EVIDENCE = ["observed", "assumed"] as const;
@@ -125,6 +126,17 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
       if (r.ai_challenges != null && (!Array.isArray(r.ai_challenges) || r.ai_challenges.length > 5 || r.ai_challenges.some((x) => typeof x !== "string"))) c.problems.push("reasoning.ai_challenges must be a list of at most 5 strings");
     }
   }
+  if (b.stage != null) c.oneOf(b, "stage", STAGES);
+  if (b.stage === "demand") {
+    if (b.origin === "retro") c.problems.push("a demand test can't be a retro bet: it runs before anything is built");
+    if (!isObj(b.demand)) c.problems.push("a demand bet needs demand: { control, budget_usd, plan, readings }");
+    else {
+      if (c.req(b.demand, "control", "string", "demand.") && !(b.demand.control as string).trim()) c.problems.push("demand.control must say what the control ad says");
+      if (c.req(b.demand, "budget_usd", "number", "demand.") && !((b.demand.budget_usd as number) > 0)) c.problems.push("demand.budget_usd must be above 0");
+      if (b.demand.readings != null && !Array.isArray(b.demand.readings)) c.problems.push("demand.readings must be a list");
+    }
+    if (isObj(b.primary_metric) && typeof b.primary_metric.threshold === "number" && b.primary_metric.threshold <= 1) c.problems.push("a demand test's threshold is a lift over the control, so it must be above 1 (e.g. 2 = twice the signups per dollar)");
+  } else if (b.demand != null) c.problems.push("demand is only for bets with stage: demand");
   if (b.feature_record != null && (!isObj(b.feature_record) || typeof b.feature_record.file !== "string")) c.problems.push("feature_record must be { file, updated_at, source } or null");
   if (c.req(b, "links", "object")) {
     const l = b.links as Obj;
@@ -170,6 +182,9 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
   if (isObj(b.decision)) b.decision.reasoning_held ??= null;
   b.feature_record ??= null;
   b.retro ??= null;
+  b.stage ??= "build";
+  b.demand ??= null;
+  if (isObj(b.demand)) { b.demand.plan ??= null; b.demand.readings ??= []; }
   b.decided_at ??= null;
   b.live_at ??= null;
   return b as unknown as Bet;

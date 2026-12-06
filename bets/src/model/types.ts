@@ -2,12 +2,28 @@
 
 export type Direction = "increase" | "decrease";
 export type MetricKind = "rate" | "count" | "mean" | "custom";
-export type Method = "experiment" | "flag_comparison" | "before_after" | "manual";
+export type Method = "experiment" | "flag_comparison" | "before_after" | "manual" | "ad_test";
 export type Status = "draft" | "open" | "live" | "in_review" | "decided";
 export type Outcome = "hit" | "miss" | "guardrail_breach" | "inconclusive";
 export type DecisionValue = "keep" | "iterate" | "kill" | "extend";
 /** forward: opened before the work. retro: backfilled for a feature that already shipped. */
 export type Origin = "forward" | "retro";
+/** build: is the feature working? demand: before building, do ads for it bring people in more cheaply than the current pitch? */
+export type Stage = "build" | "demand";
+
+export interface DemandArm { signups: number; spend_usd: number; visitors: number | null }
+
+/** A demand test: the feature's ads against the product's current pitch, at the same budget. */
+export interface DemandInfo {
+  /** What the control ad says: the current pitch the feature has to beat. */
+  control: string;
+  /** Total ad budget for both arms, fixed before the ads run. The guardrail is this plus 10%. */
+  budget_usd: number;
+  /** The budget plan, if the control's cost per signup was given at open. */
+  plan: { control_cpa: number; detectable_lift: number | null } | null;
+  /** Cumulative totals per arm, latest last. */
+  readings: { at: string; from: string; to: string; feature: DemandArm; control: DemandArm; source: string }[];
+}
 
 export interface MetricSpec {
   name: string;
@@ -158,6 +174,9 @@ export interface Bet {
   /** Defaults to forward. Retro bets have no prediction and never count toward calibration. */
   origin: Origin;
   retro: RetroInfo | null;
+  /** Defaults to build. A demand bet tests interest with ads before anything is built. */
+  stage: Stage;
+  demand: DemandInfo | null;
   hypothesis: string;
   /** Null on bets opened before reasoning existed, and optional on retro bets. */
   reasoning: Reasoning | null;

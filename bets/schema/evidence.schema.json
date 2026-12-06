@@ -43,7 +43,8 @@
         "experiment",
         "flag_comparison",
         "before_after",
-        "manual"
+        "manual",
+        "ad_test"
       ]
     },
     "window": {

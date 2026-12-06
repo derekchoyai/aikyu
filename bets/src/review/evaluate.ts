@@ -4,6 +4,9 @@
 // the same answer, and every input is written to the review file so anyone can recompute it.
 
 import type { Bet, DecisionValue, Evidence, Outcome, Policy } from "../model/types.js";
+import { wilson } from "./wilson.js";
+import { DEMAND_SPENT_SHARE, adSpend, demandLift } from "../demand/bet.js";
+import { isDemandHit } from "../demand/demand.js";
 
 export function addDays(date: string, days: number): string {
   const d = new Date(date + "T00:00:00Z");
@@ -21,13 +24,7 @@ export function latestEvidence(bet: Bet, metric: string): Evidence | null {
   return list.length ? list[list.length - 1]! : null;
 }
 
-/** 95% Wilson score interval for a proportion. */
-export function wilson(p: number, n: number, z = 1.96): [number, number] {
-  const denom = 1 + (z * z) / n;
-  const centre = p + (z * z) / (2 * n);
-  const half = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
-  return [Math.max(0, (centre - half) / denom), Math.min(1, (centre + half) / denom)];
-}
+export { wilson } from "./wilson.js";
 
 export interface Evaluation {
   outcome: Outcome;
@@ -55,8 +52,13 @@ export function evaluate(bet: Bet, policy: Pick<Policy, "min_sample">, on: strin
   const caveats: string[] = [];
   for (const e of [pe, ge]) for (const c of e?.caveats ?? []) if (!caveats.includes(c)) caveats.push(c);
 
+  const isDemand = bet.stage === "demand";
+  const dl = isDemand ? demandLift(bet) : null;
   let interval: [number, number] | null = null;
-  if (pm.kind === "rate" && pe?.value != null && pe.n != null && pe.n > 0 && pe.value >= 0 && pe.value <= 1) {
+  if (dl) {
+    if (dl.high !== null) interval = [dl.low, dl.high];
+    caveats.push(`The lift is ${dl.lift}× (95% interval ${dl.low}× to ${dl.high === null ? "unbounded" : `${dl.high}×`}; one-sided p = ${dl.p_value}) from ${dl.signups} signups on $${dl.spend_usd} of ads.`);
+  } else if (pm.kind === "rate" && pe?.value != null && pe.n != null && pe.n > 0 && pe.value >= 0 && pe.value <= 1) {
     interval = wilson(pe.value, pe.n);
     if (pm.threshold >= interval[0] && pm.threshold <= interval[1]) {
       caveats.push(`The threshold ${pm.threshold} is inside the 95% interval for this reading (${interval[0].toFixed(3)} to ${interval[1].toFixed(3)}), so a result this close could be noise.`);
@@ -80,10 +82,16 @@ export function evaluate(bet: Bet, policy: Pick<Policy, "min_sample">, on: strin
   if (!bet.live_at) reasons.push("The bet has not gone live (run `aikyu-bets live`).");
   else if (windowEnds && on < windowEnds) reasons.push(`The measurement window has not ended (ends ${windowEnds}).`);
   if (!pe || pe.value == null) reasons.push(`No reading for the primary metric ${pm.name}.`);
+  else if (isDemand) {
+    // A demand test stops when its budget is spent, as fixed at open, not when the result looks good.
+    const spent = adSpend(bet), budget = bet.demand!.budget_usd;
+    if (spent < budget * DEMAND_SPENT_SHARE) reasons.push(`Only $${spent} of the $${budget} ad budget is spent. The test ends when the budget is spent, as set before it started.`);
+    if (!dl) reasons.push("The control has no signups yet, so there's nothing to compare against. Check tracking on the control's links.");
+  }
   else if (pe.n == null || pe.n < policy.min_sample) reasons.push(`Primary metric sample n=${pe.n ?? "unknown"} is below the minimum of ${policy.min_sample}.`);
   if (!ge || ge.value == null) reasons.push(`No reading for the guardrail ${g.name}.`);
   else {
-    if (ge.n == null || ge.n < policy.min_sample) reasons.push(`Guardrail sample n=${ge.n ?? "unknown"} is below the minimum of ${policy.min_sample}.`);
+    if (!isDemand && (ge.n == null || ge.n < policy.min_sample)) reasons.push(`Guardrail sample n=${ge.n ?? "unknown"} is below the minimum of ${policy.min_sample}.`);
     if (g.tolerance != null && relChange === null) reasons.push(`The guardrail has a tolerance but no usable baseline to compare against.`);
   }
   if (reasons.length) return done("inconclusive");
@@ -101,6 +109,17 @@ export function evaluate(bet: Bet, policy: Pick<Policy, "min_sample">, on: strin
 
   // 3. Hit or miss against the threshold.
   const pv = pe!.value!;
+  if (isDemand) {
+    const r = bet.demand!.readings.at(-1)!;
+    if (isDemandHit(r.feature.signups, r.control.signups, r.feature.spend_usd, r.control.spend_usd, pm.threshold)) {
+      reasons.push(`The feature ads brought ${pv}× the control's signups per dollar, at least the ${pm.threshold}× bar, and the 95% interval starts above 1× (at ${dl!.low}×).`);
+      return done("hit");
+    }
+    if (meets(pv, pm.threshold, pm.direction)) {
+      reasons.push(`The feature ads reached ${pv}× the control's signups per dollar, but the 95% interval starts at ${dl!.low}×: at this spend it can't be told apart from the control.`);
+      return done("inconclusive");
+    }
+  }
   if (meets(pv, pm.threshold, pm.direction)) {
     reasons.push(`${pm.name} is ${pv}, which meets the threshold of ${pm.threshold} (${pm.direction}).`);
     return done("hit");

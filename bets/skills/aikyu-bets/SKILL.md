@@ -1,6 +1,6 @@
 ---
 name: aikyu-bets
-description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist".
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist", "test demand", "will anyone want this", "test this feature with ads", "smoke test", "fake door".
 allowed-tools: Bash(aikyu-bets:*)
 ---
 
@@ -116,6 +116,43 @@ Order matters, as with the blind forecast: **their thinking first, then yours.**
 4. Open with `--sharpened`, their final answers, and each challenge they found useful or chose to
    ignore as `--challenge "<one sentence>"` (at most 5). The report will later show whether
    sharpened bets do better: the ritual has to earn its keep too.
+
+### Testing demand before building (early products, little traffic)
+
+When the product is young, a shipped feature gets too few users to read, so in-product metrics
+come out inconclusive. Offer a **demand test** when they're choosing what to add to attract new
+people, or ask whether anyone would want it: ads for the feature run next to their current best
+ad (the control) at the same budget, and the result is signups per dollar against the control.
+
+1. **Size it first.** Ask what one signup costs them today with their current ads (spend ÷
+   signups from a recent campaign). Run `aikyu-bets budget --cpa <that> [--bar 1.5]` and say what
+   their budget can catch, plainly: small budgets only see big lifts, and a real lift right at the
+   bar reads as a hit only about half the time. If no budget they'd spend catches anything under
+   3×, say so; it may not be worth testing this way.
+2. **The usual questions**, with two changes: the bar ("what lift over your current pitch makes
+   it worth building?", 1.5× is a fair default) replaces the metric, and the guardrail is the
+   budget. The why and the prediction are still theirs.
+3. Open it: `aikyu-bets open --stage demand --control "<what their current ad says>" --budget <total>
+   --threshold <bar> --cpa <cost per signup> --why ... --evidence ... --p ... --review ...`.
+4. **Draft the ads** if they want: two or three versions for the feature, from the hypothesis.
+   That's the "what", so you can draft it. All feature versions go in one arm and are judged
+   together; never pick the winner afterwards. The control is their existing ad, unchanged. Same
+   audience, same placements, a lifetime budget split evenly. Where the ad platform has a built-in
+   A/B test that splits the audience, use it, so the arms don't reach different kinds of people.
+5. **Keep the landing honest.** A thin real version if it can be built quickly, or an
+   early-access page that says plainly it's coming. Never claim it exists, and never take payment
+   for something that doesn't. Ad platforms require the page to match what the ad promises.
+6. Tag every link `utm_campaign=bet-<id>` and count signups the same way for both arms.
+7. `aikyu-bets live <id>` when the ads start. Record running totals with `aikyu-bets demand <id>
+   --feature-signups N --feature-spend USD --control-signups N --control-spend USD`. **Don't stop
+   early because it looks good**: the result is read when the budget is spent, as set at open.
+8. Review and decide as usual. If they keep it, that means "build it": open the build bet with
+   `--follows <demand id>` and a metric on real use or revenue from the people who came.
+
+Say what it shows and what it doesn't: interest from new people, not use or payment. The build
+bet tells you that, and the report's "did the demand test predict the built feature?" table shows,
+over time, whether ad interest predicts real results for them. If it doesn't, the ads are
+measuring the ad, and they should stop running demand tests.
 
 ### The blind AI forecast (offer it; it's what makes the track record interesting)
 

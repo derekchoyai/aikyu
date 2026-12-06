@@ -10,4 +10,5 @@ export { checkMemoNumbers, numbersIn, templateMemo, KILL_CHECKLIST } from "./rev
 export { buildReport, brier, median, type Report } from "./report/calibration.js";
 export { renderReport } from "./report/render.js";
 export { checkPolicy, sensitiveMatches } from "./policy/check.js";
+export { liftOf, isDemandHit, hitChance, plan as demandPlan, detectableLift, type Lift, type Plan } from "./demand/demand.js";
 export type { OutcomeAdapter } from "./outcomes/adapter.js";

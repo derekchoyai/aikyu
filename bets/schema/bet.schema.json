@@ -506,6 +506,136 @@
         }
       ]
     },
+    "stage": {
+      "description": "build: is the feature working? demand: before building, do ads for it bring people in more cheaply than the current pitch?",
+      "enum": [
+        "build",
+        "demand"
+      ],
+      "default": "build"
+    },
+    "demand": {
+      "description": "A demand test: the feature's ads against the product's current pitch, at the same budget. Only with stage: demand.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "control",
+            "budget_usd"
+          ],
+          "properties": {
+            "control": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the control ad says: the current pitch the feature has to beat."
+            },
+            "budget_usd": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Total ad budget for both arms, fixed before the ads run."
+            },
+            "plan": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "control_cpa": {
+                      "type": "number"
+                    },
+                    "detectable_lift": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "readings": {
+              "type": "array",
+              "description": "Cumulative totals per arm, latest last.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "at",
+                  "feature",
+                  "control"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "feature": {
+                    "type": "object",
+                    "required": [
+                      "signups",
+                      "spend_usd"
+                    ],
+                    "properties": {
+                      "signups": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "spend_usd": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "visitors": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "control": {
+                    "type": "object",
+                    "required": [
+                      "signups",
+                      "spend_usd"
+                    ],
+                    "properties": {
+                      "signups": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "spend_usd": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "visitors": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "reasoning": {
       "description": "Why the person believes in the bet, in their own words, written before building. Never drafted by the AI; never shown to the blind forecaster.",
       "oneOf": [
@@ -618,6 +748,31 @@
         "properties": {
           "prediction": {
             "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "demand"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "then": {
+        "required": [
+          "demand"
+        ],
+        "properties": {
+          "demand": {
+            "type": "object"
+          },
+          "origin": {
+            "const": "forward"
           }
         }
       }

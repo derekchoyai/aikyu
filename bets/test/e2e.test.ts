@@ -258,3 +258,61 @@ test("backfill: history finds shipped work and its cost; a retro bet reviews it 
   assert.match(html, /↺ Search/);
   assert.doesNotMatch(html, /<script[^>]+src=|<link |https?:\/\/(?!github)/);
 });
+
+test("demand test: plan the budget, run ads against the current pitch, then build only what pulls", () => {
+  const r4 = mkdtempSync(join(tmpdir(), "bets-demand-"));
+  const go = (args: string[], today: string, expect = 0) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r4, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "none") } });
+    assert.equal(r.status, expect, `aikyu-bets ${args.join(" ")}\n${r.stdout}${r.stderr}`);
+    return r.stdout + r.stderr;
+  };
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: r4 });
+  go(["init"], "2026-11-01");
+
+  // Before spending anything: what can $300 catch at $10 a signup?
+  const budget = go(["budget", "--cpa", "10", "--budget", "300"], "2026-11-01");
+  assert.match(budget, /3×\s+\$145\.94\s+\$72\.97\s+7 \/ 22/);
+  assert.match(budget, /With \$300 in total, a real lift of about 2\.29× or more shows up as a hit 80% of the time/);
+  assert.match(go(["budget", "--cpa", "10", "--bar", "2", "--lift", "2"], "2026-11-01", 1), /above the bar/);
+
+  const base = ["open", "--stage", "demand", "--id", "group-gift-ads", "--title", "Group gifts", "--hypothesis", "Ads about chipping in for a group gift bring signups more cheaply than our usual pitch.",
+    "--why", "Teams already split gift costs over chat.", "--evidence", "observed", "--control", "Send a thank-you card in a minute", "--review", "2026-11-12", "--p", "0.3", "--policy-ok", "consent,regulated-claims"];
+  assert.match(go([...base, "--threshold", "1.5", "--budget", "300", "--metric", "x"], "2026-11-01", 1), /metric and guardrail are fixed/);
+  assert.match(go([...base, "--threshold", "1", "--budget", "300"], "2026-11-01", 1), /must be above 1/);
+  assert.match(go([...base, "--threshold", "1.5"], "2026-11-01", 1), /--budget is required/);
+  const opened = go([...base, "--threshold", "1.5", "--budget", "300", "--cpa", "10"], "2026-11-01");
+  assert.match(opened, /Opened demand test group-gift-ads/);
+  assert.match(opened, /catches a real lift of about 2\.29× or more 80% of the time/);
+  assert.match(opened, /utm_campaign=bet-group-gift-ads/);
+  const bet = YAML.parse(readFileSync(join(r4, ".bets", "bets", "group-gift-ads.yaml"), "utf8"));
+  assert.deepEqual([bet.stage, bet.primary_metric.name, bet.primary_metric.kill_threshold, bet.guardrail.name, bet.guardrail.limit, bet.window_days], ["demand", "signups_per_dollar_vs_control", 1, "ad_spend_usd", 330, 7]);
+  assert.match(go(["brief", "group-gift-ads"], "2026-11-01"), /signups_per_dollar_vs_control/);
+
+  go(["live", "group-gift-ads", "--date", "2026-11-03"], "2026-11-03");
+  assert.match(go(["record", "group-gift-ads", "--metric", "ad_spend_usd", "--value", "1", "--n", "1", "--method", "manual"], "2026-11-05", 1), /record the ad results with `aikyu-bets demand/);
+  assert.match(go(["demand", "group-gift-ads", "--feature-signups", "9", "--feature-spend", "70", "--control-signups", "3", "--control-spend", "70"], "2026-11-06"), /Keep going: the result is read once the budget is spent/);
+  assert.match(go(["demand", "group-gift-ads", "--feature-signups", "8", "--feature-spend", "150", "--control-signups", "8", "--control-spend", "150"], "2026-11-10", 1), /running totals/);
+  const rec = go(["demand", "group-gift-ads", "--feature-signups", "22", "--feature-spend", "150", "--control-signups", "8", "--control-spend", "150", "--source", "ads manager export"], "2026-11-10");
+  assert.match(rec, /Lift: 2\.75× the control's signups per dollar \(95% interval 1\.25× to 6\.051×\)/);
+  assert.match(rec, /Budget spent\. Run `aikyu-bets review group-gift-ads`/);
+  const review = go(["review", "group-gift-ads"], "2026-11-12");
+  assert.match(review, /HIT → recommends keep/);
+  go(["decide", "group-gift-ads", "keep", "--why", "Clearly pulls new people in. Build the thin version.", "--reasoning", "held"], "2026-11-12");
+
+  // Build it as its own bet, following the demand test.
+  execFileSync("git", ["checkout", "-qb", "feat/group-gifts"], { cwd: r4 });
+  go(["open", "--id", "group-gifts", "--title", "Group gifts (build)", "--hypothesis", "People who came for group gifts use them.", "--why", "The ads pulled.", "--evidence", "observed",
+    "--follows", "group-gift-ads", "--metric", "gift_attach_rate", "--threshold", "0.08", "--kill-at", "0.03", "--guardrail", "refund_rate", "--limit", "0.05", "--review", "2026-12-15", "--p", "0.5", "--policy-ok", "consent,regulated-claims"], "2026-11-13");
+  go(["live", "group-gifts", "--date", "2026-11-20"], "2026-11-20");
+  go(["record", "group-gifts", "--metric", "gift_attach_rate", "--value", "0.1", "--n", "400", "--method", "manual"], "2026-12-15");
+  go(["record", "group-gifts", "--metric", "refund_rate", "--value", "0.01", "--n", "400", "--method", "manual"], "2026-12-15");
+  assert.match(go(["review", "group-gifts"], "2026-12-15"), /HIT/);
+  go(["decide", "group-gifts", "keep", "--why", "Used.", "--reasoning", "held"], "2026-12-15");
+
+  const r = JSON.parse(go(["report", "--format", "json"], "2026-12-15"));
+  assert.deepEqual([r.demand.tests, r.demand.hits, r.demand.ad_spend_usd, r.demand.all_in_cost_per_kept_usd, r.decided.keep], [1, 1, 300, 300, 1]);
+  assert.deepEqual(r.demand.followed, { pairs: 1, demand_hit_build_hit: 1, demand_hit_build_miss: 0, demand_miss_build_hit: 0, demand_miss_build_miss: 0 });
+  assert.match(go(["report"], "2026-12-15"), /## Demand tests[\s\S]*Did the demand test predict the built feature\?/);
+  assert.match(go(["report", "--out", "r.html"], "2026-12-15"), /Wrote/);
+  assert.match(readFileSync(join(r4, "r.html"), "utf8"), /<h2>Demand tests<\/h2>[\s\S]*Demand test: Group gifts[\s\S]*\$300\.00 of ads/);
+});

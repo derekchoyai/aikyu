@@ -4,6 +4,8 @@ owner: sam
 created_at: 2026-10-20T12:00:00.000Z
 status: open
 origin: forward
+stage: build
+demand: null
 retro: null
 hypothesis: A short video will make cards feel more personal and raise replies.
 reasoning:

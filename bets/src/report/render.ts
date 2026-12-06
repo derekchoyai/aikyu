@@ -64,11 +64,26 @@ export function renderReport(r: Report): string {
     }
     if (rs.with_reasoning < 10) out.push("", `Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.`);
   }
+  const dm = r.demand;
+  if (dm.tests) {
+    const f = dm.followed;
+    out.push("", "## Demand tests", "", `Before building, the feature's ads ran against your current pitch at the same budget. Does interest from ads predict that the built feature works?`, "");
+    out.push(mdTable(["Measure", "Value", "Based on"], [
+      ["Demand tests that hit (clearly beat the current pitch)", dm.resolved ? `${dm.hits} of ${dm.resolved}` : "n/a", `${dm.tests} test(s)`],
+      ["Ad spend on demand tests", usd(dm.ad_spend_usd), ""],
+    ]));
+    if (f.pairs) {
+      out.push("", "Did the demand test predict the built feature?", "");
+      out.push(mdTable(["", "Built feature hit", "Built feature missed"], [["Demand test hit", f.demand_hit_build_hit, f.demand_hit_build_miss], ["Demand test missed", f.demand_miss_build_hit, f.demand_miss_build_miss]]));
+      out.push("", `Based on ${f.pairs} feature(s) built after a demand test. If hits don't predict hits, the ads are measuring the ad, not the feature.`);
+    }
+  }
   out.push("", "## What did it cost?", "");
   out.push(mdTable(["Measure", "Value", "Based on"], [
     ["Agent spend, all bets (API-equivalent)", usd(r.total_agent_cost_usd), `${r.bets} bet(s)`],
     ["Cost per kept bet", usd(r.cost_per_kept_bet_usd), `${r.decided.keep} kept`],
     ["Spend on killed bets", usd(r.spend_on_killed_usd), `${r.decided.kill} killed`],
+    ...(r.demand.tests ? [["All-in cost per kept bet (agent + ads)", usd(r.demand.all_in_cost_per_kept_usd), `${usd(r.demand.ad_spend_usd)} of ads`]] : []),
   ]));
   if (r.unpriced_models.length) out.push("", `Cost excludes models with no price entry: ${r.unpriced_models.join(", ")}.`);
   if (r.retro.bets) out.push("", `Includes ${r.retro.bets} retro bet(s), backfilled for features that had already shipped: ${usd(r.retro.measured_cost_usd)} measured${r.retro.estimated_cost_usd ? `, plus an estimated ${usd(r.retro.estimated_cost_usd)} (range ${usd(r.retro.estimated_low_usd)} to ${usd(r.retro.estimated_high_usd)}) for older work whose transcripts were gone, not included above` : ""}. Retro bets never count toward calibration.`);

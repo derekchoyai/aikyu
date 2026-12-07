@@ -359,16 +359,16 @@ The honest limit is that Claude Code deletes transcripts after 30 days by defaul
 
 ## Install
 
-> Not on npm yet. Until it is, install from source. (The repo is `derekchoyai/hone` for now; it is being renamed to `aikyu`, and the old name will keep redirecting.)
+> Not on npm yet. Until it is, install from source.
 
 ```bash
-git clone https://github.com/derekchoyai/hone && cd hone/bets && npm install && npm run build && npm link
+git clone https://github.com/derekchoyai/aikyu && cd aikyu/bets && npm install && npm run build && npm link
 ```
 
 Then add the skill to Claude Code as a plugin:
 
 ```text
-/plugin marketplace add derekchoyai/hone
+/plugin marketplace add derekchoyai/aikyu
 /plugin install aikyu-bets@aikyu
 ```
 

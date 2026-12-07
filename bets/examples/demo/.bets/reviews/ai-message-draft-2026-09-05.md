@@ -49,7 +49,7 @@ effort:
   sessions: 6
   unpriced_models: []
 notes: []
-generated_by: aikyu-bets 0.1.0
+generated_by: aikyu-bets 0.2.0
 memo_source: template
 ---
 

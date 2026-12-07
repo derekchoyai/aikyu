@@ -359,16 +359,16 @@ The honest limit is that Claude Code deletes transcripts after 30 days by defaul
 
 ## Install
 
-> v0.1 is not on npm yet. Until it is, install from source.
+> Not on npm yet. Until it is, install from source. (The repo is `derekchoyai/hone` for now; it is being renamed to `aikyu`, and the old name will keep redirecting.)
 
 ```bash
-git clone https://github.com/derekchoyai/aikyu && cd aikyu/bets && npm install && npm run build && npm link
+git clone https://github.com/derekchoyai/hone && cd hone/bets && npm install && npm run build && npm link
 ```
 
 Then add the skill to Claude Code as a plugin:
 
 ```text
-/plugin marketplace add derekchoyai/aikyu
+/plugin marketplace add derekchoyai/hone
 /plugin install aikyu-bets@aikyu
 ```
 
@@ -502,7 +502,7 @@ you really are. That's the number to watch.
 | **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. For `history`, also `git log` of the default branch (subjects, dates, line counts, trailers). |
 | **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. |
 | **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast, and which feature notes the hook already showed in each session (pruned after a week). Delete it any time. |
-| **Network** | None. v0.1 makes no network calls at all. |
+| **Network** | None. It makes no network calls at all. |
 | **Secrets** | Never in `.bets/`. `aikyu-bets doctor` warns if anything there looks like a key. |
 
 ## What this is not

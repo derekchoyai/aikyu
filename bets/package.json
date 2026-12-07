@@ -1,6 +1,6 @@
 {
   "name": "aikyu-bets",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Treat every feature as a bet: write down what you expect before you build, see what the coding agent spent on it, check the result on a set date, and keep a track record of your product calls.",
   "license": "Apache-2.0",
   "type": "module",

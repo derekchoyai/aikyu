@@ -6,7 +6,7 @@ outcome: hit
 decision: keep
 updated_at: 2026-12-03T12:00:00.000Z
 source: template
-generated_by: aikyu-bets 0.1.0
+generated_by: aikyu-bets 0.2.0
 files:
   - src/bulk-send.ts
 ---

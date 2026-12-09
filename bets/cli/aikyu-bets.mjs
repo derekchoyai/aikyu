@@ -7514,6 +7514,10 @@ function validateBet(raw, where = "bet") {
     }
     if (isObj(b.primary_metric) && typeof b.primary_metric.threshold === "number" && b.primary_metric.threshold <= 1) c.problems.push("a demand test's threshold is a lift over the control, so it must be above 1 (e.g. 2 = twice the signups per dollar)");
   } else if (b.demand != null) c.problems.push("demand is only for bets with stage: demand");
+  if (b.agent_budget_usd != null) {
+    if (typeof b.agent_budget_usd !== "number" || !(b.agent_budget_usd > 0)) c.problems.push("agent_budget_usd must be a number above 0, or null");
+    if (b.origin === "retro") c.problems.push("a retro bet has no agent budget: its work was done before the bet");
+  }
   if (b.feature_record != null && (!isObj(b.feature_record) || typeof b.feature_record.file !== "string")) c.problems.push("feature_record must be { file, updated_at, source } or null");
   if (c.req(b, "links", "object")) {
     const l = b.links;
@@ -7571,6 +7575,7 @@ function validateBet(raw, where = "bet") {
   b.retro ??= null;
   b.stage ??= "build";
   b.demand ??= null;
+  b.agent_budget_usd ??= null;
   if (isObj(b.demand)) {
     b.demand.plan ??= null;
     b.demand.readings ??= [];
@@ -7819,7 +7824,7 @@ function templateMemo(bet, ev, rec, effort, humanHours) {
   for (const r of [...ev.reasons, ...rec.reasons]) lines.push(`- ${r}`);
   lines.push("");
   const cost = effort.unpriced_models.length ? `${usd(effort.cost_usd)} plus unpriced use of ${effort.unpriced_models.join(", ")}` : usd(effort.cost_usd);
-  lines.push(`**What it cost.** Agent: ${cost} API-equivalent, ${effort.total_tokens.toLocaleString("en-US")} tokens, ${effort.active_minutes} active minutes over ${effort.sessions} session(s). Your time: ${humanHours == null ? "not recorded yet" : `${humanHours} hours`}.`);
+  lines.push(`**What it cost.** Agent: ${cost} API-equivalent, ${effort.total_tokens.toLocaleString("en-US")} tokens, ${effort.active_minutes} active minutes over ${effort.sessions} session(s). Your time: ${humanHours == null ? "not recorded yet" : `${humanHours} hours`}.${bet.agent_budget_usd ? ` Agent budget: ${usd(bet.agent_budget_usd)}, of which it spent ${Math.round(effort.cost_usd / bet.agent_budget_usd * 100)}%.` : ""}`);
   lines.push("");
   lines.push(`**Caveats.** ${ev.caveats.length ? ev.caveats.join(" ") : "None recorded with the evidence."}`);
   lines.push("");
@@ -8404,6 +8409,50 @@ async function sessionCalls(dir, session, transcriptPath) {
   return { calls: dedupe(all).filter((c) => c.session === session), found: true };
 }
 
+// src/effort/budget.ts
+var round2 = (x) => Math.round(x * 100) / 100;
+function quantile(sorted, q) {
+  const i = (sorted.length - 1) * q;
+  const lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+function spread(costs) {
+  const s = costs.filter((c) => Number.isFinite(c) && c > 0).sort((a, b) => a - b);
+  if (!s.length) return null;
+  return {
+    n: s.length,
+    median_usd: round2(quantile(s, 0.5)),
+    p25_usd: round2(quantile(s, 0.25)),
+    p75_usd: round2(quantile(s, 0.75)),
+    low_usd: round2(s[0]),
+    high_usd: round2(s.at(-1))
+  };
+}
+function spreadLine(s) {
+  return s.n === 1 ? `$${s.median_usd.toFixed(2)}` : `median $${s.median_usd.toFixed(2)}, middle half $${s.p25_usd.toFixed(2)} to $${s.p75_usd.toFixed(2)}, range $${s.low_usd.toFixed(2)} to $${s.high_usd.toFixed(2)}`;
+}
+function budgetUsed(spentUsd, budgetUsd) {
+  return Math.round(spentUsd / budgetUsd * 100) / 100;
+}
+var BUDGET_TRIPWIRE = 2;
+function budgetLine(spentUsd, budgetUsd) {
+  const used = budgetUsd > 0 ? spentUsd / budgetUsd : 0;
+  const base = `Agent budget: $${budgetUsd.toFixed(2)} \xB7 spent $${spentUsd.toFixed(2)} (${Math.round(used * 100)}%)`;
+  if (used >= BUDGET_TRIPWIRE) return `${base}. Past ${BUDGET_TRIPWIRE}\xD7 its budget: stop and decide whether it's still worth building.`;
+  if (used > 1) return `${base}. Over budget.`;
+  return base;
+}
+function budgetRecord(rows) {
+  const ratios = rows.map((r) => ({ id: r.id, ratio: r.spent_usd / r.budget_usd })).sort((a, b) => a.ratio - b.ratio);
+  const over = ratios.filter((r) => r.ratio > 1);
+  return {
+    bets: rows.length,
+    within: ratios.length - over.length,
+    median_ratio: ratios.length ? round2(quantile(ratios.map((r) => r.ratio), 0.5)) : null,
+    worst: over.length ? { id: over.at(-1).id, ratio: round2(over.at(-1).ratio) } : null
+  };
+}
+
 // src/effort/rollup.ts
 import { sep } from "node:path";
 var NEVER_AUTO_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "trunk", "develop", "HEAD"]);
@@ -8692,7 +8741,7 @@ function vsAi(resolved) {
     })
   };
 }
-var round2 = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
+var round3 = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 var mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 var days = (a, b) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 864e5);
 function median(xs) {
@@ -8703,7 +8752,7 @@ function median(xs) {
 }
 function brier(pairs) {
   const m = mean(pairs.map(({ p, hit }) => (p - (hit ? 1 : 0)) ** 2));
-  return m == null ? null : round2(m, 4);
+  return m == null ? null : round3(m, 4);
 }
 function buildReport(all, opts) {
   const bets = all.filter((b) => (!opts.since || b.created_at.slice(0, 10) >= opts.since) && (!opts.owner || b.owner === opts.owner));
@@ -8714,14 +8763,14 @@ function buildReport(all, opts) {
   });
   const pairs = resolved.map((b) => ({ p: b.prediction, hit: latest(b).outcome === "hit" }));
   const retro = bets.filter((b) => b.origin === "retro");
-  const est = (k) => round2(retro.reduce((s, b) => s + (b.retro?.estimate?.[k] ?? 0), 0), 2);
+  const est = (k) => round3(retro.reduce((s, b) => s + (b.retro?.estimate?.[k] ?? 0), 0), 2);
   const hits = pairs.filter((x) => x.hit).length;
   const hitRate = resolved.length ? hits / resolved.length : null;
   const ranges = [[0.05, 0.35, "5-34%"], [0.35, 0.65, "35-64%"], [0.65, 0.951, "65-95%"]];
   const buckets = ranges.map(([lo, hi, label]) => {
     const inB = pairs.filter((x) => x.p >= lo && x.p < hi);
     const mp = mean(inB.map((x) => x.p));
-    return { range: label, n: inB.length, mean_prediction: mp == null ? null : round2(mp), hit_rate: inB.length ? round2(inB.filter((x) => x.hit).length / inB.length) : null };
+    return { range: label, n: inB.length, mean_prediction: mp == null ? null : round3(mp), hit_rate: inB.length ? round3(inB.filter((x) => x.hit).length / inB.length) : null };
   });
   const cost = (b) => totals(b.effort.sessions).cost_usd;
   const unpriced = /* @__PURE__ */ new Set();
@@ -8737,7 +8786,7 @@ function buildReport(all, opts) {
   const matched = withRec.filter((b) => b.decision.value === b.decision.recommendation).length;
   const split = (bs) => {
     const ps = bs.map((b) => ({ p: b.prediction, hit: latest(b).outcome === "hit" }));
-    return { n: ps.length, hit_rate: ps.length ? round2(ps.filter((x) => x.hit).length / ps.length) : null, brier: brier(ps) };
+    return { n: ps.length, hit_rate: ps.length ? round3(ps.filter((x) => x.hit).length / ps.length) : null, brier: brier(ps) };
   };
   const reasoned = resolved.filter((b) => b.reasoning);
   const checked = bets.filter((b) => b.decision?.reasoning_held && ["hit", "miss", "guardrail_breach"].includes(latest(b)?.outcome ?? ""));
@@ -8759,21 +8808,21 @@ function buildReport(all, opts) {
     resolved: resolved.length,
     inconclusive: bets.filter((b) => latest(b)?.outcome === "inconclusive").length,
     early_signal: resolved.length < 10,
-    hit_rate: hitRate == null ? null : round2(hitRate),
+    hit_rate: hitRate == null ? null : round3(hitRate),
     brier: brier(pairs),
-    brier_base_rate_reference: hitRate == null ? null : round2(hitRate * (1 - hitRate), 4),
-    overconfidence: hitRate == null ? null : round2(mean(pairs.map((x) => x.p)) - hitRate),
+    brier_base_rate_reference: hitRate == null ? null : round3(hitRate * (1 - hitRate), 4),
+    overconfidence: hitRate == null ? null : round3(mean(pairs.map((x) => x.p)) - hitRate),
     buckets,
     decided: { keep: kept, iterate: decidedAs("iterate").length, kill: decidedAs("kill").length },
-    total_agent_cost_usd: round2(totalCost, 2),
-    cost_per_kept_bet_usd: kept ? round2(totalCost / kept, 2) : null,
-    spend_on_killed_usd: round2(decidedAs("kill").reduce((s, b) => s + cost(b), 0), 2),
+    total_agent_cost_usd: round3(totalCost, 2),
+    cost_per_kept_bet_usd: kept ? round3(totalCost / kept, 2) : null,
+    spend_on_killed_usd: round3(decidedAs("kill").reduce((s, b) => s + cost(b), 0), 2),
     unpriced_models: [...unpriced].sort(),
     median_days_to_decision: median(decided.map((b) => days(b.review_date, b.decided_at))),
-    review_discipline: { reviews: reviews.length, on_time: onTime, share: reviews.length ? round2(onTime / reviews.length) : null, overdue: overdue2 },
-    decision_agreement: { decisions: withRec.length, matched, share: withRec.length ? round2(matched / withRec.length) : null },
+    review_discipline: { reviews: reviews.length, on_time: onTime, share: reviews.length ? round3(onTime / reviews.length) : null, overdue: overdue2 },
+    decision_agreement: { decisions: withRec.length, matched, share: withRec.length ? round3(matched / withRec.length) : null },
     vs_ai: vsAi(resolved.map((b) => ({ prediction: b.prediction, ai: b.ai_prediction ?? null, hit: latest(b).outcome === "hit" }))),
-    retro: { bets: retro.length, measured_cost_usd: round2(retro.reduce((s, b) => s + cost(b), 0), 2), estimated_cost_usd: est("cost_usd"), estimated_low_usd: est("low_usd"), estimated_high_usd: est("high_usd") },
+    retro: { bets: retro.length, measured_cost_usd: round3(retro.reduce((s, b) => s + cost(b), 0), 2), estimated_cost_usd: est("cost_usd"), estimated_low_usd: est("low_usd"), estimated_high_usd: est("high_usd") },
     reasons: {
       with_reasoning: reasoned.length,
       without_reasoning: resolved.length - reasoned.length,
@@ -8786,10 +8835,11 @@ function buildReport(all, opts) {
       tests: demandBets.length,
       resolved: demandBets.filter(isResolved).length,
       hits: demandBets.filter(isHit).length,
-      ad_spend_usd: round2(adTotal, 2),
+      ad_spend_usd: round3(adTotal, 2),
       followed: { pairs: pairsDB.length, demand_hit_build_hit: countDB(true, true), demand_hit_build_miss: countDB(true, false), demand_miss_build_hit: countDB(false, true), demand_miss_build_miss: countDB(false, false) },
-      all_in_cost_per_kept_usd: kept ? round2((totalCost + adTotal) / kept, 2) : null
+      all_in_cost_per_kept_usd: kept ? round3((totalCost + adTotal) / kept, 2) : null
     },
+    agent_budgets: budgetRecord(decided.filter((b) => b.agent_budget_usd).map((b) => ({ id: b.id, spent_usd: cost(b), budget_usd: b.agent_budget_usd }))),
     effort_by: (() => {
       const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions));
       if (!sessions.some(([, s]) => s.who !== void 0)) return null;
@@ -8815,7 +8865,7 @@ function buildReport(all, opts) {
         sharpened: !!b.reasoning?.sharpened,
         reasoning_held: b.decision?.reasoning_held ?? null,
         record: b.feature_record?.file ?? null,
-        cost_usd: round2(t.cost_usd, 2),
+        cost_usd: round3(t.cost_usd, 2),
         ad_usd: b.stage === "demand" ? adSpend(b) : null,
         estimated_usd: b.retro?.estimate?.cost_usd ?? null,
         unpriced_models: t.unpriced_models
@@ -8901,7 +8951,11 @@ function renderReport(r) {
     ["Agent spend, all bets (API-equivalent)", usd3(r.total_agent_cost_usd), `${r.bets} bet(s)`],
     ["Cost per kept bet", usd3(r.cost_per_kept_bet_usd), `${r.decided.keep} kept`],
     ["Spend on killed bets", usd3(r.spend_on_killed_usd), `${r.decided.kill} killed`],
-    ...r.demand.tests ? [["All-in cost per kept bet (agent + ads)", usd3(r.demand.all_in_cost_per_kept_usd), `${usd3(r.demand.ad_spend_usd)} of ads`]] : []
+    ...r.demand.tests ? [["All-in cost per kept bet (agent + ads)", usd3(r.demand.all_in_cost_per_kept_usd), `${usd3(r.demand.ad_spend_usd)} of ads`]] : [],
+    ...r.agent_budgets.bets ? [
+      ["Decided bets that stayed within their agent budget", `${r.agent_budgets.within} of ${r.agent_budgets.bets}`, ""],
+      ["Median spend as a multiple of budget", `${r.agent_budgets.median_ratio}\xD7`, r.agent_budgets.worst ? `furthest over: ${r.agent_budgets.worst.id}, ${r.agent_budgets.worst.ratio}\xD7` : "none went over"]
+    ] : []
   ]));
   if (r.effort_by) {
     const rows = (gs) => gs.map((g) => [g.name ?? "not recorded", usd3(g.cost_usd), g.sessions, g.active_minutes]);
@@ -9033,6 +9087,15 @@ ${c.checked ? `<h3>Did the reason hold?</h3><p class="lede">Your own account at 
 <tr><th scope="row">Hit</th><td>${c.hit_held}</td><td>${c.hit_partly}</td><td>${c.hit_wrong}</td></tr>
 <tr><th scope="row">Missed</th><td>${c.miss_held}</td><td>${c.miss_partly}</td><td>${c.miss_wrong}</td></tr></tbody></table>` : ""}
 ${rs.with_reasoning < 10 ? `<p class="note">Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.</p>` : ""}</section>`;
+}
+function budgets(r) {
+  const a = r.agent_budgets;
+  if (!a.bets) return "";
+  return `<h3>Against the agent budget</h3>
+<table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>
+<tr><th scope="row">Stayed within their agent budget</th><td>${a.within} of ${a.bets}</td><td>decided bets with a budget</td></tr>
+<tr><th scope="row">Median spend as a multiple of budget</th><td>${a.median_ratio}\xD7</td><td>${esc(a.worst ? `furthest over: ${a.worst.id}, ${a.worst.ratio}\xD7` : "none went over")}</td></tr></tbody></table>
+<p class="note">Above 1\xD7 means budgets run short. Set the next one from what past bets actually cost: <code>aikyu-bets anchor</code>.</p>`;
 }
 function byWhom(r) {
   if (!r.effort_by) return "";
@@ -9182,7 +9245,7 @@ ${demandSection(r)}
 ${calibrationChart(r)}</section>
 <section><h2>What it cost</h2>
 <p class="lede">Agent spend per bet, API-equivalent. On a subscription you pay a flat fee, not this.${r.unpriced_models.length ? ` Excludes models with no price entry: ${esc(r.unpriced_models.join(", "))}.` : ""}${r.retro.bets ? ` \u21BA marks ${r.retro.bets} retro bet(s), backfilled for features that had already shipped; \u201C+~\u201D is an estimate for older work whose transcripts were gone, not included in the totals.` : ""}</p>
-${costBars(r.rows)}${byWhom(r)}</section>
+${costBars(r.rows)}${budgets(r)}${byWhom(r)}</section>
 ${catalog(r, opts.records ?? {})}
 <section><h2>Discipline</h2>
 <table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>
@@ -9236,7 +9299,7 @@ function prNumber(subject) {
   const m = subject.match(/\(#(\d+)\)\s*$/) ?? subject.match(/^Merge pull request #(\d+)/);
   return m ? Number(m[1]) : null;
 }
-function quantile(sorted, q) {
+function quantile2(sorted, q) {
   const pos = (sorted.length - 1) * q;
   const lo = Math.floor(pos), hi = Math.ceil(pos);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
@@ -9319,7 +9382,7 @@ function buildHistory(commits, calls, opts) {
   }
   const basis = units.filter((u) => u.effort.cost_usd > 0 && (u.lines_changed ?? 0) >= MIN_RATE_LINES && u.shipped_at);
   const rates = basis.map((u) => u.effort.cost_usd / u.lines_changed).sort((a, b) => a - b);
-  const rate = rates.length >= MIN_RATE_UNITS ? { usd_per_line: quantile(rates, 0.5), low: quantile(rates, 0.25), high: quantile(rates, 0.75), basis_units: rates.length } : null;
+  const rate = rates.length >= MIN_RATE_UNITS ? { usd_per_line: quantile2(rates, 0.5), low: quantile2(rates, 0.25), high: quantile2(rates, 0.75), basis_units: rates.length } : null;
   const anyMarks = units.some((u) => u.ai_marked);
   if (rate && transcriptsFrom) {
     for (const u of units) {
@@ -9639,8 +9702,28 @@ async function loadHistory(store, opts) {
   const betBranches = /* @__PURE__ */ new Map();
   for (const b of store?.bets() ?? []) for (const br of b.links.branches) betBranches.set(br, [...betBranches.get(br) ?? [], b.id]);
   const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches });
+  const git = (args) => execFileSync3("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
   for (const u of h.units) {
     if (u.shipped_at || !u.branch) continue;
+    try {
+      const tip = [u.branch, `origin/${u.branch}`].find((r) => {
+        try {
+          git(["rev-parse", "--verify", "-q", `${r}^{commit}`]);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (tip && u.effort.first) {
+        git(["merge-base", "--is-ancestor", tip, ref]);
+        const at = git(["log", "-1", "--format=%cI", tip]);
+        if (Date.parse(at) >= Date.parse(u.effort.first)) {
+          u.shipped_at = new Date(at).toISOString().slice(0, 10);
+          continue;
+        }
+      }
+    } catch {
+    }
     try {
       const stat = execFileSync3("git", ["diff", "--shortstat", `${ref}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
       const n = [...stat.matchAll(/(\d+) (?:insertions?|deletions?)/g)].reduce((t, m) => t + Number(m[1]), 0);
@@ -9787,11 +9870,15 @@ async function cmdOpen(args) {
       stage: { type: "string" },
       control: { type: "string" },
       budget: { type: "string" },
-      cpa: { type: "string" }
+      cpa: { type: "string" },
+      "agent-budget": { type: "string" }
     }
   });
   const retro = !!values.retro;
   const demand = oneOf(values.stage ?? "build", STAGES, "stage") === "demand";
+  const agentBudget = num2(values["agent-budget"], "agent-budget") ?? null;
+  if (agentBudget !== null && !(agentBudget > 0)) throw new UserError("--agent-budget must be above 0: what the feature is worth in agent spend, in USD.");
+  if (agentBudget !== null && retro) throw new UserError("A retro bet has no agent budget: its work was done before the bet. Drop --agent-budget.");
   if (demand && retro) throw new UserError("A demand test runs before anything is built, so it can't be a retro bet.");
   if (!demand && (values.control || values.budget || values.cpa)) throw new UserError("--control, --budget and --cpa are for demand tests: add --stage demand.");
   if (demand && (values.metric || values.guardrail || values.limit || values.tolerance || values.kind || values.direction)) throw new UserError(`A demand test's metric and guardrail are fixed: ${DEMAND_METRIC} (the feature ads' signups per dollar \xF7 the control's), and ${DEMAND_GUARDRAIL} (the budget). Drop --metric, --guardrail, --limit, --tolerance, --kind and --direction.`);
@@ -9866,6 +9953,7 @@ Then pass --policy-ok ${pol.unconfirmed.map((r) => r.id).join(",")} (or --policy
     status: retro ? "live" : "open",
     origin: retro ? "retro" : "forward",
     stage: demand ? "demand" : "build",
+    agent_budget_usd: agentBudget,
     demand: demand ? {
       control,
       budget_usd: budget,
@@ -9917,7 +10005,10 @@ Then pass --policy-ok ${pol.unconfirmed.map((r) => r.id).join(",")} (or --policy
   store.saveBet(bet);
   const sessionNow = !retro ? process.env.CLAUDE_CODE_SESSION_ID : void 0;
   const claim = sessionNow ? await writeReceipt(store, bet, sessionNow) : null;
-  const claimNote = claim ? `This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.` : "";
+  const claimNote = [
+    ...claim ? [`This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.`] : [],
+    ...retro ? [] : [agentBudget !== null ? `Agent budget: $${agentBudget.toFixed(2)}. \`show\` and \`status\` track spend against it; past 2\xD7 it, they say stop and decide.` : `No agent budget. Next time, \`aikyu-bets anchor "<idea>"\` shows what past work cost, then pass --agent-budget USD.`]
+  ].join("\n");
   store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, ...demand ? { stage: "demand", budget_usd: budget } : {}, evidence: evidence ?? null, sharpened: !!values.sharpened, ...retro ? { units: from.units } : {}, policy_confirmations: pol.confirmations.map((c) => c.rule) });
   if (retro) {
     const t = totals(bet.effort.sessions);
@@ -10004,7 +10095,8 @@ Kill rule:  ${bet.kill_rule}
 Guardrail:  ${g.name} (good direction: ${g.direction})${g.limit != null ? ` limit ${g.limit}` : ""}${g.tolerance != null ? ` tolerance ${g.tolerance * 100}%` : ""}
 Links:      branches ${bet.links.branches.join(", ") || "none"}${bet.links.sessions.length ? ` \xB7 sessions ${bet.links.sessions.length}` : ""}${bet.links.flag ? ` \xB7 flag ${bet.links.flag}` : ""}${bet.links.experiment ? ` \xB7 experiment ${bet.links.experiment}` : ""}${bet.links.follows ? ` \xB7 follows ${bet.links.follows}` : ""}
 
-${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${byLines(bet.effort.sessions)}${bet.retro?.estimate ? `
+${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${bet.agent_budget_usd ? `
+${budgetLine(t.cost_usd, bet.agent_budget_usd)}` : ""}${byLines(bet.effort.sessions)}${bet.retro?.estimate ? `
 Estimated, older work with no transcripts: ${usd3(bet.retro.estimate.cost_usd)} (range ${usd3(bet.retro.estimate.low_usd)} to ${usd3(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
 ${bet.evidence.length ? "\nEvidence:\n" + bet.evidence.map((e) => e.note !== void 0 ? `  note (${e.fetched_at.slice(0, 10)}): ${e.note}` : `  ${e.metric} = ${e.value} (baseline ${e.baseline ?? "-"}, n=${e.n ?? "?"}, ${e.method}, ${e.source})`).join("\n") : "\nNo evidence yet."}
 ${bet.reviews.length ? `
@@ -10042,11 +10134,12 @@ async function cmdStatus(args) {
   for (const b of bets) rows.push({ bet: b, totals: await refreshEffort(store, b, calls) });
   const loose = uncommittedReceipts(store);
   if (values.json) {
-    console.log(JSON.stringify({ branch, session_bet: claimed ?? null, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today2) })), uncommitted_cost_files: loose }, null, 2));
+    console.log(JSON.stringify({ branch, session_bet: claimed ?? null, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals, agent_budget_usd: r.bet.agent_budget_usd, budget_used: r.bet.agent_budget_usd ? budgetUsed(r.totals.cost_usd, r.bet.agent_budget_usd) : null })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today2) })), uncommitted_cost_files: loose }, null, 2));
     return;
   }
   if (!rows.length) console.log(`No open bet on branch ${branch ?? "(unknown)"}${session ? " or for this session" : ""}. Open one with \`aikyu-bets open\`, or ${session ? "count this session toward one with `aikyu-bets claim <id>`" : `link this branch with \`aikyu-bets link <id> --branch ${branch}\``}.`);
-  for (const r of rows) console.log(`${r.bet.id} (${r.bet.status}, review ${r.bet.review_date}): ${effortLine(r.totals)}`);
+  for (const r of rows) console.log(`${r.bet.id} (${r.bet.status}, review ${r.bet.review_date}): ${effortLine(r.totals)}${r.bet.agent_budget_usd ? `
+  ${budgetLine(r.totals.cost_usd, r.bet.agent_budget_usd)}` : ""}`);
   if (rows.length) console.log(`
 ${EFFORT_CAVEAT}`);
   for (const b of dueBets) console.log(`Review ${overdue(b, today2) ? "overdue" : "due"}: ${b.id} (review date ${b.review_date}). Run \`aikyu-bets review ${b.id}\`.`);
@@ -10242,6 +10335,7 @@ async function cmdReview(args) {
     kill_rule: bet.kill_rule,
     kill_rule_met: ev.kill_rule_met,
     effort: { cost_usd: effort.cost_usd, total_tokens: effort.total_tokens, output_tokens: effort.output_tokens, active_minutes: effort.active_minutes, sessions: effort.sessions, unpriced_models: effort.unpriced_models },
+    agent_budget: bet.agent_budget_usd ? { usd: bet.agent_budget_usd, used: budgetUsed(effort.cost_usd, bet.agent_budget_usd) } : null,
     notes: bet.evidence.filter((e) => e.note !== void 0).map((e) => e.note)
   };
   if (values.json && !values["memo-file"]) {
@@ -10615,6 +10709,44 @@ function cmdSimilar(args) {
   ])));
   console.log("\nMatched on shared words only. Whether it's really the same idea is your call.");
 }
+async function cmdAnchor(args) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, json: { type: "boolean" } } });
+  const idea = positionals.join(" ").trim();
+  let store = null;
+  try {
+    store = Store.open();
+  } catch {
+  }
+  const bets = store ? store.bets() : [];
+  const cost = (b) => totals(b.effort.sessions).cost_usd;
+  const decided = spread(bets.filter((b) => b.decided_at && b.stage !== "demand").map(cost));
+  const days2 = num2(values.days, "days") ?? 180;
+  let shipped = null;
+  try {
+    const since = addDays(todayStr(), -days2);
+    const h = await loadHistory(store, { since });
+    shipped = spread(h.units.filter((u) => u.shipped_at).map((u) => u.effort.cost_usd));
+  } catch {
+  }
+  const alike = idea ? similarBets(idea, bets, { limit: 3 }).filter((m) => cost(m.bet) > 0) : [];
+  const out = {
+    decided_bets: decided,
+    shipped_work: shipped,
+    days: days2,
+    similar: alike.map((m) => ({ id: m.bet.id, title: m.bet.title, cost_usd: cost(m.bet), budget_usd: m.bet.agent_budget_usd, decision: m.bet.decision?.value ?? null }))
+  };
+  if (values.json) {
+    console.log(JSON.stringify(out, null, 2));
+    return;
+  }
+  const lines = ["What past work cost in agent spend (API-equivalent):"];
+  if (decided) lines.push(`  Decided bets: ${decided.n}, ${spreadLine(decided)}`);
+  if (shipped) lines.push(`  Shipped work, last ${days2} days: ${shipped.n} piece(s), ${spreadLine(shipped)}. Includes small fixes, so it runs low for a whole feature.`);
+  for (const m of out.similar) lines.push(`  Like this idea: ${m.id}, $${m.cost_usd.toFixed(2)}${m.budget_usd ? ` against a $${m.budget_usd.toFixed(2)} budget` : ""}${m.decision ? `, ${m.decision}` : ", not decided yet"}`);
+  if (lines.length === 1) lines.push("  Nothing to compare with yet: no decided bets, and no measured cost in this repo's history. Pick a number you'd be unhappy to go past.");
+  lines.push("The budget is yours to choose; these are only anchors. Pass it as --agent-budget USD when you open the bet.");
+  console.log(lines.join("\n"));
+}
 async function cmdSpend(args) {
   const { values } = parseArgs({ args, options: { days: { type: "string" }, all: { type: "boolean" }, json: { type: "boolean" }, limit: { type: "string" } } });
   const days2 = num2(values.days, "days") ?? 30;
@@ -10762,7 +10894,7 @@ async function cmdDoctor() {
 var HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 
 Already shipped    history \xB7 open --retro
-Before you build   init \xB7 similar \xB7 open \xB7 brief \xB7 ai-predict
+Before you build   init \xB7 similar \xB7 anchor \xB7 open \xB7 brief \xB7 ai-predict
 Test demand first  budget \xB7 open --stage demand \xB7 demand
 While you build    status \xB7 claim \xB7 link \xB7 capture \xB7 spend
 When it ships      live \xB7 doc \xB7 context
@@ -10777,7 +10909,8 @@ Over time          report \xB7 list \xB7 show \xB7 doctor
                  [--riskiest "..."] [--premortem "if it misses, the likely reason"] [--sharpened] [--challenge "..."]
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
-                 [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id]
+                 [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id] [--agent-budget USD]
+  aikyu-bets anchor "<idea>" [--days 180] [--json]   What past work cost, to pick an agent budget from
   aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]   What a demand test can catch, and what it costs
   aikyu-bets open --stage demand --control "current pitch" --budget USD --threshold 2 [--cpa USD] ... (no --metric or --guardrail)
                  Test interest with ads before building: feature ads vs your current pitch, same budget
@@ -10878,6 +11011,9 @@ async function main(argv) {
         return 0;
       case "similar":
         cmdSimilar(rest);
+        return 0;
+      case "anchor":
+        await cmdAnchor(rest);
         return 0;
       case "doctor":
         return await cmdDoctor();

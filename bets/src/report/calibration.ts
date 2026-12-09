@@ -34,6 +34,7 @@ import { addDays } from "../review/evaluate.js";
 import { totals } from "../effort/rollup.js";
 import { adSpend } from "../demand/bet.js";
 import { effortBy, type ByWhom } from "../effort/receipts.js";
+import { budgetRecord, type BudgetRecord } from "../effort/budget.js";
 
 export interface Bucket { range: string; n: number; mean_prediction: number | null; hit_rate: number | null }
 
@@ -119,6 +120,8 @@ export interface Report {
     followed: { pairs: number; demand_hit_build_hit: number; demand_hit_build_miss: number; demand_miss_build_hit: number; demand_miss_build_miss: number };
     all_in_cost_per_kept_usd: number | null;
   };
+  /** Decided bets' agent spend against the budget stated when they opened. */
+  agent_budgets: BudgetRecord;
   /** Agent cost by who ran the sessions and where, from session cost files. Null when there are none. */
   effort_by: { who: ByWhom[]; where: ByWhom[] } | null;
   rows: BetRow[];
@@ -250,6 +253,7 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
       followed: { pairs: pairsDB.length, demand_hit_build_hit: countDB(true, true), demand_hit_build_miss: countDB(true, false), demand_miss_build_hit: countDB(false, true), demand_miss_build_miss: countDB(false, false) },
       all_in_cost_per_kept_usd: kept ? round((totalCost + adTotal) / kept, 2) : null,
     },
+    agent_budgets: budgetRecord(decided.filter((b) => b.agent_budget_usd).map((b) => ({ id: b.id, spent_usd: cost(b), budget_usd: b.agent_budget_usd! }))),
     effort_by: (() => {
       const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions));
       if (!sessions.some(([, s]) => s.who !== undefined)) return null;

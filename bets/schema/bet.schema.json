@@ -725,6 +725,14 @@
           }
         }
       ]
+    },
+    "agent_budget_usd": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0,
+      "description": "What the owner said the feature is worth in agent spend (USD, API-equivalent), stated at open, before building. Not for retro bets."
     }
   },
   "allOf": [

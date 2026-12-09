@@ -137,6 +137,10 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
     }
     if (isObj(b.primary_metric) && typeof b.primary_metric.threshold === "number" && b.primary_metric.threshold <= 1) c.problems.push("a demand test's threshold is a lift over the control, so it must be above 1 (e.g. 2 = twice the signups per dollar)");
   } else if (b.demand != null) c.problems.push("demand is only for bets with stage: demand");
+  if (b.agent_budget_usd != null) {
+    if (typeof b.agent_budget_usd !== "number" || !(b.agent_budget_usd > 0)) c.problems.push("agent_budget_usd must be a number above 0, or null");
+    if (b.origin === "retro") c.problems.push("a retro bet has no agent budget: its work was done before the bet");
+  }
   if (b.feature_record != null && (!isObj(b.feature_record) || typeof b.feature_record.file !== "string")) c.problems.push("feature_record must be { file, updated_at, source } or null");
   if (c.req(b, "links", "object")) {
     const l = b.links as Obj;
@@ -184,6 +188,7 @@ export function validateBet(raw: unknown, where = "bet"): Bet {
   b.retro ??= null;
   b.stage ??= "build";
   b.demand ??= null;
+  b.agent_budget_usd ??= null;
   if (isObj(b.demand)) { b.demand.plan ??= null; b.demand.readings ??= []; }
   b.decided_at ??= null;
   b.live_at ??= null;

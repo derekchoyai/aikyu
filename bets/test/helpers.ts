@@ -8,7 +8,7 @@ export const FIX = join(PKG, "test", "fixtures");
 
 export function makeBet(over: Partial<Bet> = {}): Bet {
   return {
-    id: "x", title: "Feature X", owner: "derek", created_at: "2026-11-01T00:00:00.000Z", status: "live", origin: "forward", retro: null, stage: "build", demand: null,
+    id: "x", title: "Feature X", owner: "derek", created_at: "2026-11-01T00:00:00.000Z", status: "live", origin: "forward", retro: null, stage: "build", demand: null, agent_budget_usd: null,
     hypothesis: "We believe X will raise Y.", reasoning: null, feature_record: null,
     primary_metric: { name: "conv", kind: "rate", direction: "increase", threshold: 0.25, kill_threshold: 0.15 },
     guardrail: { name: "harm", kind: "rate", direction: "decrease", limit: 0.2 },

@@ -357,6 +357,30 @@ The honest limit is that Claude Code deletes transcripts after 30 days by defaul
 | Codex CLI (`~/.codex/sessions/**/rollout-*.jsonl`) | Token counts, plus the session's git branch and repo | Yes, but no prices. Not read yet; it would plug in as another `EffortSource` |
 | Commit trailers ([`Co-Authored-By: Claude …`](https://code.claude.com/docs/en/settings-reference#attribution)) | Which commits an agent helped write | No cost. Used to decide what to estimate |
 
+## What is it worth spending?
+
+A bet predicts the outcome. It can also say, before building, what the feature is worth in agent
+spend: `--agent-budget 40`. Nobody can pick that number from nothing, and tokens are no help: in
+Claude Code a single turn re-reads the whole conversation, mostly from cache, so token counts
+say little about cost. So `anchor` shows what your own past work cost, in dollars:
+
+```text
+$ aikyu-bets anchor "a search box for orders"
+What past work cost in agent spend (API-equivalent):
+  Decided bets: 6, median $18.20, middle half $9.10 to $31.00, range $4.00 to $62.00
+  Shipped work, last 180 days: 23 piece(s), median $3.10, middle half $1.20 to $7.40, range $0.30 to $44.00. Includes small fixes, so it runs low for a whole feature.
+  Like this idea: search, $22.40 against a $15.00 budget, keep
+```
+
+The number is yours. `show` and `status` track spend against it, across every session and
+person. Past 2× the budget, they say to stop and decide whether it's still worth building. The
+review memo states what share of the budget it took. Over time the report shows how far off your
+budgets run: "2 of 6 stayed within budget; median spend 1.6× budget". People are usually worse at
+estimating cost than outcome, and this is how you find out by how much.
+
+Dollars are API-equivalent. On a subscription you don't pay them, but they still measure how much
+agent work went in. The budget is for you: Claude isn't told it while it works.
+
 ## Many sessions, machines and people
 
 Each Claude Code session that works on a bet keeps its agent cost in its own small file,
@@ -442,7 +466,7 @@ skill will run the queries and record the results for you.
 | `aikyu-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
 | `aikyu-bets history [--days 180] [--ref main] [--all] [--json]` | What already shipped on the default branch, and what the agent spent on it. Works before `init`. |
 | `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
-| `aikyu-bets open --title … --hypothesis … --why … --evidence observed\|assumed --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch. Optional: `--premortem`, `--riskiest`, `--sharpened`, `--challenge` (up to 5) |
+| `aikyu-bets open --title … --hypothesis … --why … --evidence observed\|assumed --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch. Optional: `--agent-budget USD`, `--premortem`, `--riskiest`, `--sharpened`, `--challenge` (up to 5) |
 | `aikyu-bets open --retro --from <unit> [--from <unit>] … (no --p)` | Backfills a bet for a shipped feature, with its measured (and estimated) cost frozen in |
 | `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction, why or pre-mortem) |
 | `aikyu-bets ai-predict <id> --p 0.4 --model m [--why "…"]` | Seals an AI forecast; only before the bet goes live, only once, never printed back |
@@ -458,6 +482,7 @@ skill will run the queries and record the results for you.
 | `aikyu-bets doc <id> [--write file \| --template]` | Prints the facts for a feature record, or checks and saves one to `.bets/features/<id>.md` |
 | `aikyu-bets context <file>… [--json]` | Which feature a file belongs to, and what to know before changing it (the hook uses this) |
 | `aikyu-bets similar "<idea>" [--json]` | Earlier bets that look like a new idea, and what was decided |
+| `aikyu-bets anchor "<idea>" [--days 180] [--json]` | What decided bets, shipped work and similar bets cost, to pick `--agent-budget` from |
 | `aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]` | What a demand test can catch for a budget, or what catching a lift costs |
 | `aikyu-bets open --stage demand --control "…" --budget USD --threshold 1.5 [--cpa USD] …` | Opens a demand test: feature ads vs your current pitch, before building |
 | `aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD` | Records a demand test's running totals and works out the lift |
@@ -476,6 +501,12 @@ its `cwd` is inside the repo, its `gitBranch` is one of the bet's branches (neve
 `master` or a detached `HEAD`), and it happened between the bet opening and the decision.
 Calls in sessions you link by hand always count.
 
+- *Agent budget.* `anchor` shows the median, middle half (25th to 75th percentile) and range of
+  the measured cost of decided bets and of work shipped on the default branch, counting only
+  work with a cost above zero. A branch counts as shipped when a merge commit brought it in, or
+  when its tip is on the default branch and was committed after its agent work began
+  (fast-forwarded). Budget used = spend ÷ budget. The report's figure is the median of that ratio
+  over decided bets with a budget.
 - *De-duplication matters.* Claude Code writes one API response as several lines, one per
   content block, each repeating the full token usage. Summing lines overstates cost by roughly
   2–4×. Calls are counted once, by `message.id`.

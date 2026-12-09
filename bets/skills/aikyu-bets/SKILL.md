@@ -1,6 +1,6 @@
 ---
 name: aikyu-bets
-description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist", "test demand", "will anyone want this", "test this feature with ads", "smoke test", "fake door", "count this session toward a bet", "who built this", "what did each of us spend".
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist", "test demand", "will anyone want this", "test this feature with ads", "smoke test", "fake door", "count this session toward a bet", "who built this", "what did each of us spend", "what should this cost", "agent budget", "how much should I spend on this".
 allowed-tools: Bash(aikyu-bets:*)
 ---
 
@@ -70,6 +70,14 @@ Ask in order, each with your drafted answer:
    "Your 65-95% calls have hit 33% so far (3 bets). Keep 75%, or change it?" Their call.
 8. **Optional: if it misses, what's the most likely reason?** → `--premortem`. Ten seconds, and
    it's the line they'll learn most from at review.
+9. **Optional: what's it worth spending in agent time?** First run
+   `aikyu-bets anchor "<the idea in a sentence>"` and show its lines as they are: what decided
+   bets cost, what shipped work cost, and the bets most like this one. Then ask for a dollar
+   figure → `--agent-budget`. The number is theirs: don't suggest one, and don't talk it up or
+   down. If they ask for a starting point, the median of their decided bets is the neutral one.
+   If there's nothing to compare with, say so and ask what they'd be unhappy to go past. Dollars
+   are API-equivalent, so on a subscription it's a measure of how much agent work went in, not a
+   bill. Skipping it is fine.
 
 Then the policy check. Run `cat .bets/policy.yaml`, read each `never_test` rule aloud in a
 short line, and ask whether any applies. If one applies, the bet can't open: say so, quoting the
@@ -180,6 +188,9 @@ If there's no `.bets/` yet, run `aikyu-bets init` first and tell them to edit `p
 ## While building
 
 Mostly nothing to do. `aikyu-bets status` shows effort so far on this branch or session if they ask.
+If `status` or `show` says a bet is past 2× its agent budget, tell the user once, in one line, and
+ask whether it's still worth building. That decision is theirs: carry on if they say so. Don't
+change how you work because of a budget unless they ask you to.
 
 **Building in another session, on another machine, in the cloud, or as someone else.** Each
 session's agent cost is kept in its own file, `.bets/effort/<session-id>.json`, committed with the

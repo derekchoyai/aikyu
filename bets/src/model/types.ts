@@ -180,6 +180,8 @@ export interface Bet {
   /** Defaults to build. A demand bet tests interest with ads before anything is built. */
   stage: Stage;
   demand: DemandInfo | null;
+  /** What the owner said the feature is worth in agent spend (USD, API-equivalent), before building. */
+  agent_budget_usd: number | null;
   hypothesis: string;
   /** Null on bets opened before reasoning existed, and optional on retro bets. */
   reasoning: Reasoning | null;

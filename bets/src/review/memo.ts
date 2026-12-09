@@ -64,7 +64,7 @@ export function templateMemo(bet: Bet, ev: Evaluation, rec: Recommendation, effo
   for (const r of [...ev.reasons, ...rec.reasons]) lines.push(`- ${r}`);
   lines.push("");
   const cost = effort.unpriced_models.length ? `${usd(effort.cost_usd)} plus unpriced use of ${effort.unpriced_models.join(", ")}` : usd(effort.cost_usd);
-  lines.push(`**What it cost.** Agent: ${cost} API-equivalent, ${effort.total_tokens.toLocaleString("en-US")} tokens, ${effort.active_minutes} active minutes over ${effort.sessions} session(s). Your time: ${humanHours == null ? "not recorded yet" : `${humanHours} hours`}.`);
+  lines.push(`**What it cost.** Agent: ${cost} API-equivalent, ${effort.total_tokens.toLocaleString("en-US")} tokens, ${effort.active_minutes} active minutes over ${effort.sessions} session(s). Your time: ${humanHours == null ? "not recorded yet" : `${humanHours} hours`}.${bet.agent_budget_usd ? ` Agent budget: ${usd(bet.agent_budget_usd)}, of which it spent ${Math.round((effort.cost_usd / bet.agent_budget_usd) * 100)}%.` : ""}`);
   lines.push("");
   lines.push(`**Caveats.** ${ev.caveats.length ? ev.caveats.join(" ") : "None recorded with the evidence."}`);
   lines.push("");

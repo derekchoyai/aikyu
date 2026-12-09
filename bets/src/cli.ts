@@ -20,6 +20,7 @@ import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./re
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, sessionCalls, type ApiCall } from "./effort/claude-code.js";
 import { effortBy, receiptFileName, type Receipt } from "./effort/receipts.js";
+import { budgetLine, budgetUsed, spread, spreadLine, type Spread } from "./effort/budget.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
 import { addDays, evaluate, recommend } from "./review/evaluate.js";
 import { KILL_CHECKLIST, checkMemoNumbers, templateMemo } from "./review/memo.js";
@@ -246,9 +247,21 @@ async function loadHistory(store: Store | null, opts: { since: string | null; re
   const betBranches = new Map<string, string[]>();
   for (const b of store?.bets() ?? []) for (const br of b.links.branches) betBranches.set(br, [...(betBranches.get(br) ?? []), b.id]);
   const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches });
-  // Unmerged branches that still exist locally: size them against the default branch.
+  // Branches with no merge commit that still exist here (locally or as origin/<branch>).
+  const git = (args: string[]) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
   for (const u of h.units) {
     if (u.shipped_at || !u.branch) continue;
+    // Fast-forwarded into the default branch (as cloud sessions' branches often are): the tip is on
+    // it. Counts as shipped only if the tip was committed after the branch's agent work began, so a
+    // branch that never committed anything isn't taken for shipped work.
+    try {
+      const tip = [u.branch, `origin/${u.branch}`].find((r) => { try { git(["rev-parse", "--verify", "-q", `${r}^{commit}`]); return true; } catch { return false; } });
+      if (tip && u.effort.first) {
+        git(["merge-base", "--is-ancestor", tip, ref]);
+        const at = git(["log", "-1", "--format=%cI", tip]);
+        if (Date.parse(at) >= Date.parse(u.effort.first)) { u.shipped_at = new Date(at).toISOString().slice(0, 10); continue; }
+      }
+    } catch { /* not on the default branch */ }
     try {
       const stat = execFileSync("git", ["diff", "--shortstat", `${ref}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
       const n = [...stat.matchAll(/(\d+) (?:insertions?|deletions?)/g)].reduce((t, m) => t + Number(m[1]), 0);
@@ -356,10 +369,14 @@ async function cmdOpen(args: Args): Promise<void> {
       why: { type: "string" }, evidence: { type: "string" }, riskiest: { type: "string" }, premortem: { type: "string" },
       sharpened: { type: "boolean" }, challenge: { type: "string", multiple: true },
       stage: { type: "string" }, control: { type: "string" }, budget: { type: "string" }, cpa: { type: "string" },
+      "agent-budget": { type: "string" },
     },
   });
   const retro = !!values.retro;
   const demand = oneOf(values.stage ?? "build", STAGES, "stage") === "demand";
+  const agentBudget = num(values["agent-budget"], "agent-budget") ?? null;
+  if (agentBudget !== null && !(agentBudget > 0)) throw new UserError("--agent-budget must be above 0: what the feature is worth in agent spend, in USD.");
+  if (agentBudget !== null && retro) throw new UserError("A retro bet has no agent budget: its work was done before the bet. Drop --agent-budget.");
   if (demand && retro) throw new UserError("A demand test runs before anything is built, so it can't be a retro bet.");
   if (!demand && (values.control || values.budget || values.cpa)) throw new UserError("--control, --budget and --cpa are for demand tests: add --stage demand.");
   if (demand && (values.metric || values.guardrail || values.limit || values.tolerance || values.kind || values.direction)) throw new UserError(`A demand test's metric and guardrail are fixed: ${DEMAND_METRIC} (the feature ads' signups per dollar ÷ the control's), and ${DEMAND_GUARDRAIL} (the budget). Drop --metric, --guardrail, --limit, --tolerance, --kind and --direction.`);
@@ -431,6 +448,7 @@ async function cmdOpen(args: Args): Promise<void> {
     id, title, ...(values.description ? { description: values.description } : {}), owner, created_at: at, status: retro ? "live" : "open",
     origin: retro ? "retro" : "forward",
     stage: demand ? "demand" : "build",
+    agent_budget_usd: agentBudget,
     demand: demand ? {
       control: control!, budget_usd: budget!, readings: [],
       plan: cpa !== undefined ? { control_cpa: cpa, detectable_lift: detectableLift({ control_cpa: cpa, total_usd: budget!, bar: threshold }) } : null,
@@ -466,7 +484,12 @@ async function cmdOpen(args: Args): Promise<void> {
   store.saveBet(bet);
   const sessionNow = !retro ? process.env.CLAUDE_CODE_SESSION_ID : undefined;
   const claim = sessionNow ? await writeReceipt(store, bet, sessionNow) : null;
-  const claimNote = claim ? `This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.` : "";
+  const claimNote = [
+    ...(claim ? [`This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.`] : []),
+    ...(retro ? [] : [agentBudget !== null
+      ? `Agent budget: $${agentBudget.toFixed(2)}. \`show\` and \`status\` track spend against it; past 2× it, they say stop and decide.`
+      : `No agent budget. Next time, \`aikyu-bets anchor "<idea>"\` shows what past work cost, then pass --agent-budget USD.`]),
+  ].join("\n");
   store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, ...(demand ? { stage: "demand", budget_usd: budget } : {}), evidence: evidence ?? null, sharpened: !!values.sharpened, ...(retro ? { units: from!.units } : {}), policy_confirmations: pol.confirmations.map((c) => c.rule) });
   if (retro) {
     const t = totals(bet.effort.sessions);
@@ -537,7 +560,7 @@ Kill rule:  ${bet.kill_rule}
 Guardrail:  ${g.name} (good direction: ${g.direction})${g.limit != null ? ` limit ${g.limit}` : ""}${g.tolerance != null ? ` tolerance ${g.tolerance * 100}%` : ""}
 Links:      branches ${bet.links.branches.join(", ") || "none"}${bet.links.sessions.length ? ` · sessions ${bet.links.sessions.length}` : ""}${bet.links.flag ? ` · flag ${bet.links.flag}` : ""}${bet.links.experiment ? ` · experiment ${bet.links.experiment}` : ""}${bet.links.follows ? ` · follows ${bet.links.follows}` : ""}
 
-${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${byLines(bet.effort.sessions)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
+${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${bet.agent_budget_usd ? `\n${budgetLine(t.cost_usd, bet.agent_budget_usd)}` : ""}${byLines(bet.effort.sessions)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
 ${bet.evidence.length ? "\nEvidence:\n" + bet.evidence.map((e) => e.note !== undefined ? `  note (${e.fetched_at.slice(0, 10)}): ${e.note}` : `  ${e.metric} = ${e.value} (baseline ${e.baseline ?? "-"}, n=${e.n ?? "?"}, ${e.method}, ${e.source})`).join("\n") : "\nNo evidence yet."}
 ${bet.reviews.length ? `\nLatest review (${bet.reviews.at(-1)!.at.slice(0, 10)}): ${bet.reviews.at(-1)!.outcome}, recommends ${bet.reviews.at(-1)!.recommendation ?? "waiting"} · ${bet.reviews.at(-1)!.file}` : ""}${bet.decision ? `\nDecision: ${bet.decision.value} by ${bet.decision.by} on ${bet.decision.at.slice(0, 10)}: "${bet.decision.why}"${bet.decision.reasoning_held ? ` (reason held: ${bet.decision.reasoning_held})` : ""}` : ""}
 ${bet.stage === "demand" ? "Feature record: not needed (a demand test builds nothing)" : `Feature record: ${bet.feature_record ? `${bet.feature_record.file} (${bet.feature_record.updated_at.slice(0, 10)})` : `none yet (aikyu-bets doc ${bet.id})`}`}`);
@@ -570,11 +593,11 @@ async function cmdStatus(args: Args): Promise<void> {
   for (const b of bets) rows.push({ bet: b, totals: await refreshEffort(store, b, calls) });
   const loose = uncommittedReceipts(store);
   if (values.json) {
-    console.log(JSON.stringify({ branch, session_bet: claimed ?? null, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today) })), uncommitted_cost_files: loose }, null, 2));
+    console.log(JSON.stringify({ branch, session_bet: claimed ?? null, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals, agent_budget_usd: r.bet.agent_budget_usd, budget_used: r.bet.agent_budget_usd ? budgetUsed(r.totals.cost_usd, r.bet.agent_budget_usd) : null })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today) })), uncommitted_cost_files: loose }, null, 2));
     return;
   }
   if (!rows.length) console.log(`No open bet on branch ${branch ?? "(unknown)"}${session ? " or for this session" : ""}. Open one with \`aikyu-bets open\`, or ${session ? "count this session toward one with `aikyu-bets claim <id>`" : `link this branch with \`aikyu-bets link <id> --branch ${branch}\``}.`);
-  for (const r of rows) console.log(`${r.bet.id} (${r.bet.status}, review ${r.bet.review_date}): ${effortLine(r.totals)}`);
+  for (const r of rows) console.log(`${r.bet.id} (${r.bet.status}, review ${r.bet.review_date}): ${effortLine(r.totals)}${r.bet.agent_budget_usd ? `\n  ${budgetLine(r.totals.cost_usd, r.bet.agent_budget_usd)}` : ""}`);
   if (rows.length) console.log(`\n${EFFORT_CAVEAT}`);
   for (const b of dueBets) console.log(`Review ${overdue(b, today) ? "overdue" : "due"}: ${b.id} (review date ${b.review_date}). Run \`aikyu-bets review ${b.id}\`.`);
   if (loose.length) console.log(UNCOMMITTED(loose.length));
@@ -746,6 +769,7 @@ async function cmdReview(args: Args): Promise<void> {
     ai_prediction: !bet.ai_prediction ? null : rec.value === null ? "sealed until review" : { p: bet.ai_prediction.p, model: bet.ai_prediction.model, rationale: bet.ai_prediction.rationale }, review_date: bet.review_date, window_days: bet.window_days,
     inputs: ev.inputs, reasons: ev.reasons, caveats: ev.caveats, kill_rule: bet.kill_rule, kill_rule_met: ev.kill_rule_met,
     effort: { cost_usd: effort.cost_usd, total_tokens: effort.total_tokens, output_tokens: effort.output_tokens, active_minutes: effort.active_minutes, sessions: effort.sessions, unpriced_models: effort.unpriced_models },
+    agent_budget: bet.agent_budget_usd ? { usd: bet.agent_budget_usd, used: budgetUsed(effort.cost_usd, bet.agent_budget_usd) } : null,
     notes: bet.evidence.filter((e) => e.note !== undefined).map((e) => e.note),
   };
   if (values.json && !values["memo-file"]) { console.log(JSON.stringify(facts, null, 2)); }
@@ -1025,6 +1049,37 @@ function cmdSimilar(args: Args): void {
   console.log("\nMatched on shared words only. Whether it's really the same idea is your call.");
 }
 
+/** What past work cost, to anchor an agent budget: decided bets, shipped history, and bets like this idea. */
+async function cmdAnchor(args: Args): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, json: { type: "boolean" } } });
+  const idea = positionals.join(" ").trim();
+  let store: Store | null = null;
+  try { store = Store.open(); } catch { /* works before init, from history alone */ }
+  const bets = store ? store.bets() : [];
+  const cost = (b: Bet) => totals(b.effort.sessions).cost_usd;
+  const decided = spread(bets.filter((b) => b.decided_at && b.stage !== "demand").map(cost));
+  const days = num(values.days, "days") ?? 180;
+  let shipped: Spread | null = null;
+  try {
+    const since = addDays(todayStr(), -days);
+    const h = await loadHistory(store, { since });
+    shipped = spread(h.units.filter((u) => u.shipped_at).map((u) => u.effort.cost_usd));
+  } catch { /* not a git repo, or no history */ }
+  const alike = idea ? similarBets(idea, bets, { limit: 3 }).filter((m) => cost(m.bet) > 0) : [];
+  const out = {
+    decided_bets: decided, shipped_work: shipped, days,
+    similar: alike.map((m) => ({ id: m.bet.id, title: m.bet.title, cost_usd: cost(m.bet), budget_usd: m.bet.agent_budget_usd, decision: m.bet.decision?.value ?? null })),
+  };
+  if (values.json) { console.log(JSON.stringify(out, null, 2)); return; }
+  const lines = ["What past work cost in agent spend (API-equivalent):"];
+  if (decided) lines.push(`  Decided bets: ${decided.n}, ${spreadLine(decided)}`);
+  if (shipped) lines.push(`  Shipped work, last ${days} days: ${shipped.n} piece(s), ${spreadLine(shipped)}. Includes small fixes, so it runs low for a whole feature.`);
+  for (const m of out.similar) lines.push(`  Like this idea: ${m.id}, $${m.cost_usd.toFixed(2)}${m.budget_usd ? ` against a $${m.budget_usd.toFixed(2)} budget` : ""}${m.decision ? `, ${m.decision}` : ", not decided yet"}`);
+  if (lines.length === 1) lines.push("  Nothing to compare with yet: no decided bets, and no measured cost in this repo's history. Pick a number you'd be unhappy to go past.");
+  lines.push("The budget is yours to choose; these are only anchors. Pass it as --agent-budget USD when you open the bet.");
+  console.log(lines.join("\n"));
+}
+
 async function cmdSpend(args: Args): Promise<void> {
   const { values } = parseArgs({ args, options: { days: { type: "string" }, all: { type: "boolean" }, json: { type: "boolean" }, limit: { type: "string" } } });
   const days = num(values.days, "days") ?? 30;
@@ -1126,7 +1181,7 @@ async function cmdDoctor(): Promise<number> {
 const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 
 Already shipped    history · open --retro
-Before you build   init · similar · open · brief · ai-predict
+Before you build   init · similar · anchor · open · brief · ai-predict
 Test demand first  budget · open --stage demand · demand
 While you build    status · claim · link · capture · spend
 When it ships      live · doc · context
@@ -1141,7 +1196,8 @@ Over time          report · list · show · doctor
                  [--riskiest "..."] [--premortem "if it misses, the likely reason"] [--sharpened] [--challenge "..."]
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
-                 [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id]
+                 [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id] [--agent-budget USD]
+  aikyu-bets anchor "<idea>" [--days 180] [--json]   What past work cost, to pick an agent budget from
   aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]   What a demand test can catch, and what it costs
   aikyu-bets open --stage demand --control "current pitch" --budget USD --threshold 2 [--cpa USD] ... (no --metric or --guardrail)
                  Test interest with ads before building: feature ads vs your current pitch, same budget
@@ -1198,6 +1254,7 @@ export async function main(argv: string[]): Promise<number> {
       case "budget": cmdBudget(rest); return 0;
       case "demand": cmdDemand(rest); return 0;
       case "similar": cmdSimilar(rest); return 0;
+      case "anchor": await cmdAnchor(rest); return 0;
       case "doctor": return await cmdDoctor();
       case "--version": case "-v": console.log(VERSION); return 0;
       case undefined: case "help": case "--help": case "-h": console.log(HELP); return 0;

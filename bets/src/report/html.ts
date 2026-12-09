@@ -143,6 +143,17 @@ ${c.checked ? `<h3>Did the reason hold?</h3><p class="lede">Your own account at 
 ${rs.with_reasoning < 10 ? `<p class="note">Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.</p>` : ""}</section>`;
 }
 
+/** Decided bets' spend against the agent budget stated when they opened. */
+function budgets(r: Report): string {
+  const a = r.agent_budgets;
+  if (!a.bets) return "";
+  return `<h3>Against the agent budget</h3>
+<table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>
+<tr><th scope="row">Stayed within their agent budget</th><td>${a.within} of ${a.bets}</td><td>decided bets with a budget</td></tr>
+<tr><th scope="row">Median spend as a multiple of budget</th><td>${a.median_ratio}×</td><td>${esc(a.worst ? `furthest over: ${a.worst.id}, ${a.worst.ratio}×` : "none went over")}</td></tr></tbody></table>
+<p class="note">Above 1× means budgets run short. Set the next one from what past bets actually cost: <code>aikyu-bets anchor</code>.</p>`;
+}
+
 /** Agent spend by person and by environment, from session cost files. */
 function byWhom(r: Report): string {
   if (!r.effort_by) return "";
@@ -299,7 +310,7 @@ ${demandSection(r)}
 ${calibrationChart(r)}</section>
 <section><h2>What it cost</h2>
 <p class="lede">Agent spend per bet, API-equivalent. On a subscription you pay a flat fee, not this.${r.unpriced_models.length ? ` Excludes models with no price entry: ${esc(r.unpriced_models.join(", "))}.` : ""}${r.retro.bets ? ` ↺ marks ${r.retro.bets} retro bet(s), backfilled for features that had already shipped; “+~” is an estimate for older work whose transcripts were gone, not included in the totals.` : ""}</p>
-${costBars(r.rows)}${byWhom(r)}</section>
+${costBars(r.rows)}${budgets(r)}${byWhom(r)}</section>
 ${catalog(r, opts.records ?? {})}
 <section><h2>Discipline</h2>
 <table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>

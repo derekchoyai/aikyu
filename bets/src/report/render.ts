@@ -84,6 +84,10 @@ export function renderReport(r: Report): string {
     ["Cost per kept bet", usd(r.cost_per_kept_bet_usd), `${r.decided.keep} kept`],
     ["Spend on killed bets", usd(r.spend_on_killed_usd), `${r.decided.kill} killed`],
     ...(r.demand.tests ? [["All-in cost per kept bet (agent + ads)", usd(r.demand.all_in_cost_per_kept_usd), `${usd(r.demand.ad_spend_usd)} of ads`]] : []),
+    ...(r.agent_budgets.bets ? [
+      ["Decided bets that stayed within their agent budget", `${r.agent_budgets.within} of ${r.agent_budgets.bets}`, ""],
+      ["Median spend as a multiple of budget", `${r.agent_budgets.median_ratio}×`, r.agent_budgets.worst ? `furthest over: ${r.agent_budgets.worst.id}, ${r.agent_budgets.worst.ratio}×` : "none went over"],
+    ] : []),
   ]));
   if (r.effort_by) {
     const rows = (gs: { name: string | null; sessions: number; cost_usd: number; active_minutes: number }[]) => gs.map((g) => [g.name ?? "not recorded", usd(g.cost_usd), g.sessions, g.active_minutes]);

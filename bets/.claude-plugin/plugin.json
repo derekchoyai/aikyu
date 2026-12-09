@@ -1,6 +1,6 @@
 {
   "name": "aikyu-bets",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Treat every feature as a bet: write down what you expect before you build, see what the agent spent on it, check the result on a set date, and keep a track record of your product calls.",
   "author": { "name": "Derek Choy" },
   "license": "Apache-2.0",

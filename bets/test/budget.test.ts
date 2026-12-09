@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { BASE_ENV, FIX, PKG, makeBet } from "./helpers.js";
-import { budgetLine, budgetRecord, spread } from "../src/effort/budget.js";
+import { budgetLine, budgetRecord, rateOf, spread } from "../src/effort/budget.js";
+import type { ApiCall } from "../src/effort/claude-code.js";
+import type { Pricing } from "../src/model/types.js";
 import { validateBet } from "../src/model/validate.js";
 
 test("spread: median, middle half and range of positive costs", () => {
@@ -16,6 +18,16 @@ test("spread: median, middle half and range of positive costs", () => {
   assert.equal(spread([0, 0]), null, "work with no measured cost isn't an anchor");
   assert.deepEqual(spread([4, 1, 3, 2, 0]), { n: 4, median_usd: 2.5, p25_usd: 1.75, p75_usd: 3.25, low_usd: 1, high_usd: 4 });
   assert.equal(spread([7.123])!.median_usd, 7.12);
+});
+
+test("rate: cost per active day and per active hour", () => {
+  const pricing = { as_of: "2026-11-01", currency: "USD", models: { m: { input: 1, output: 10, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 } } } as unknown as Pricing;
+  const call = (iso: string, model = "m"): ApiCall => ({ key: iso + model, session: "s", ts: Date.parse(iso), cwd: "/r", branch: null, sidechain: false, model, speed: null,
+    input: 1_000_000, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 });
+  assert.equal(rateOf([], pricing, 5), null);
+  // $1 per call; day one has three calls a minute apart (2 active minutes), day two one priced call and, 30 seconds later, one unpriced (2.5 active minutes in all).
+  const r = rateOf([call("2026-12-01T10:00:00Z"), call("2026-12-01T10:01:00Z"), call("2026-12-01T10:02:00Z"), call("2026-12-02T09:00:00Z"), call("2026-12-02T09:00:30Z", "other")], pricing, 5)!;
+  assert.deepEqual(r, { active_days: 2, cost_usd: 4, usd_per_active_day: 2, usd_per_active_hour: 96, unpriced_models: ["other"] });
 });
 
 test("budget line: over budget, then the 2× tripwire", () => {
@@ -54,7 +66,12 @@ test("through the CLI: anchor, budget at open, tracked, in the memo and the repo
   execFileSync("git", ["init", "-q", "-b", "feat/search"], { cwd: repo });
   go(["init", "--owner", "dana"], "2026-12-01");
   writeFileSync(join(repo, ".bets", "pricing.yaml"), readFileSync(join(FIX, "pricing.test.yaml")));
-  assert.match(go(["anchor", "search box"], "2026-12-01"), /Nothing to compare with yet/);
+  const first = go(["anchor", "search box", "--work-days", "3"], "2026-12-01");
+  assert.match(first, /Nothing like it to compare with yet/);
+  // s1: $1.20 on one day, over 5 active minutes.
+  assert.match(first, /Your rate, last 30 days in this repo: \$1\.20 per active day \(1 day\), \$14\.40 per active hour\./);
+  assert.match(first, /3 active days of agent work at your rate is about \$3\.60\./);
+  assert.match(go(["anchor", "x", "--work-days", "0"], "2026-12-01", 1), /--work-days must be above 0/);
 
   const open = (id: string, extra: string[], expect = 0) => go(["open", "--id", id, "--title", `Search ${id}`, "--hypothesis", "A search box finds more.", "--why", "People ask for search.",
     "--evidence", "observed", "--metric", "found_rate", "--threshold", "0.5", "--kill-at", "0.3", "--guardrail", "errors", "--limit", "0.1",
@@ -115,4 +132,10 @@ test("a branch fast-forwarded into main counts as shipped work, so anchor sees i
   const units = JSON.parse(run(["history", "--json"])).units;
   assert.equal(units.find((u: { id: string }) => u.id === "branch:claude/build-x").shipped_at, "2026-12-02");
   assert.match(run(["anchor", "x"]), /Shipped work, last 180 days: 1 piece\(s\), \$0\.60/);
+  // With no sessions to read, the published per-day figure stands in, labelled as someone else's.
+  const none = spawnSync(process.execPath, [join(PKG, "dist", "cli.js"), "anchor", "x", "--work-days", "2", "--json"], { cwd: repo, encoding: "utf8", env: { ...env, AIKYU_BETS_TRANSCRIPTS: join(tx, "none") } }).stdout;
+  const j = JSON.parse(none);
+  assert.equal(j.rate, null);
+  assert.equal(j.published_rate.usd_per_active_day, 13);
+  assert.equal(j.work_days_usd, 26);
 });

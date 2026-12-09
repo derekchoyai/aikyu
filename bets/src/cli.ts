@@ -20,7 +20,7 @@ import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./re
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, sessionCalls, type ApiCall } from "./effort/claude-code.js";
 import { effortBy, receiptFileName, type Receipt } from "./effort/receipts.js";
-import { budgetLine, budgetUsed, spread, spreadLine, type Spread } from "./effort/budget.js";
+import { PUBLISHED_RATE, budgetLine, budgetUsed, rateOf, spread, spreadLine, type Rate, type Spread } from "./effort/budget.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
 import { addDays, evaluate, recommend } from "./review/evaluate.js";
 import { KILL_CHECKLIST, checkMemoNumbers, templateMemo } from "./review/memo.js";
@@ -1051,8 +1051,10 @@ function cmdSimilar(args: Args): void {
 
 /** What past work cost, to anchor an agent budget: decided bets, shipped history, and bets like this idea. */
 async function cmdAnchor(args: Args): Promise<void> {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, json: { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, "work-days": { type: "string" }, json: { type: "boolean" } } });
   const idea = positionals.join(" ").trim();
+  const workDays = num(values["work-days"], "work-days");
+  if (workDays !== undefined && !(workDays > 0)) throw new UserError("--work-days must be above 0: how many active days of agent work you expect.");
   let store: Store | null = null;
   try { store = Store.open(); } catch { /* works before init, from history alone */ }
   const bets = store ? store.bets() : [];
@@ -1066,8 +1068,25 @@ async function cmdAnchor(args: Args): Promise<void> {
     shipped = spread(h.units.filter((u) => u.shipped_at).map((u) => u.effort.cost_usd));
   } catch { /* not a git repo, or no history */ }
   const alike = idea ? similarBets(idea, bets, { limit: 3 }).filter((m) => cost(m.bet) > 0) : [];
+  // Your own rate over the last 30 days: this repo's sessions, else all of yours.
+  let rate: (Rate & { scope: "repo" | "all" }) | null = null;
+  try {
+    const { pricing } = loadPricing(store, PACKAGE_DIR);
+    const idle = store?.config().idle_gap_minutes ?? 5;
+    const recent = (await loadCalls(store)).calls.filter((c) => c.ts >= Date.parse(nowIso()) - 30 * 86_400_000);
+    const root = store?.root ?? findRepoRoot();
+    const paths = store ? store.repoPaths() : root ? [root] : [];
+    const here = recent.filter((c) => isUnder(c.cwd, paths));
+    const r = rateOf(here.length ? here : recent, pricing, idle);
+    if (r && r.cost_usd > 0) rate = { ...r, scope: here.length ? "repo" : "all" };
+  } catch { /* no transcripts */ }
+  const perDay = rate?.usd_per_active_day ?? PUBLISHED_RATE.usd_per_active_day;
   const out = {
     decided_bets: decided, shipped_work: shipped, days,
+    rate: rate ?? null,
+    published_rate: rate ? null : PUBLISHED_RATE,
+    work_days: workDays ?? null,
+    work_days_usd: workDays !== undefined ? Math.round(workDays * perDay * 100) / 100 : null,
     similar: alike.map((m) => ({ id: m.bet.id, title: m.bet.title, cost_usd: cost(m.bet), budget_usd: m.bet.agent_budget_usd, decision: m.bet.decision?.value ?? null })),
   };
   if (values.json) { console.log(JSON.stringify(out, null, 2)); return; }
@@ -1075,7 +1094,11 @@ async function cmdAnchor(args: Args): Promise<void> {
   if (decided) lines.push(`  Decided bets: ${decided.n}, ${spreadLine(decided)}`);
   if (shipped) lines.push(`  Shipped work, last ${days} days: ${shipped.n} piece(s), ${spreadLine(shipped)}. Includes small fixes, so it runs low for a whole feature.`);
   for (const m of out.similar) lines.push(`  Like this idea: ${m.id}, $${m.cost_usd.toFixed(2)}${m.budget_usd ? ` against a $${m.budget_usd.toFixed(2)} budget` : ""}${m.decision ? `, ${m.decision}` : ", not decided yet"}`);
-  if (lines.length === 1) lines.push("  Nothing to compare with yet: no decided bets, and no measured cost in this repo's history. Pick a number you'd be unhappy to go past.");
+  if (lines.length === 1) lines.push("  Nothing like it to compare with yet: no decided bets, and no measured cost in this repo's shipped history.");
+  if (rate) lines.push(`  Your rate, last 30 days${rate.scope === "repo" ? " in this repo" : " across all your projects"}: $${rate.usd_per_active_day.toFixed(2)} per active day (${rate.active_days} day${rate.active_days === 1 ? "" : "s"})${rate.usd_per_active_hour !== null ? `, $${rate.usd_per_active_hour.toFixed(2)} per active hour` : ""}.${rate.unpriced_models.length ? ` Excludes models with no price: ${rate.unpriced_models.join(", ")}.` : ""}`);
+  else lines.push(`  No sessions of yours to read here. A published figure: about $${PUBLISHED_RATE.usd_per_active_day} per developer per active day, with 90% under $${PUBLISHED_RATE.p90_usd_per_active_day} (Claude Code docs, an enterprise average). It's someone else's average: a rough start only.`);
+  if (workDays !== undefined) lines.push(`  ${workDays} active day${workDays === 1 ? "" : "s"} of agent work at ${rate ? "your" : "that"} rate is about $${out.work_days_usd!.toFixed(2)}.`);
+  else lines.push("  Easier to think in days? Add --work-days N to turn active days of agent work into dollars at this rate.");
   lines.push("The budget is yours to choose; these are only anchors. Pass it as --agent-budget USD when you open the bet.");
   console.log(lines.join("\n"));
 }
@@ -1197,7 +1220,7 @@ Over time          report · list · show · doctor
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
                  [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id] [--agent-budget USD]
-  aikyu-bets anchor "<idea>" [--days 180] [--json]   What past work cost, to pick an agent budget from
+  aikyu-bets anchor "<idea>" [--work-days N] [--days 180] [--json]   What past work cost, and your daily rate, to pick an agent budget
   aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]   What a demand test can catch, and what it costs
   aikyu-bets open --stage demand --control "current pitch" --budget USD --threshold 2 [--cpa USD] ... (no --metric or --guardrail)
                  Test interest with ads before building: feature ads vs your current pitch, same budget

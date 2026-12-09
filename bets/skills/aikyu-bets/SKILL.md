@@ -75,7 +75,10 @@ Ask in order, each with your drafted answer:
    bets cost, what shipped work cost, and the bets most like this one. Then ask for a dollar
    figure → `--agent-budget`. The number is theirs: don't suggest one, and don't talk it up or
    down. If they ask for a starting point, the median of their decided bets is the neutral one.
-   If there's nothing to compare with, say so and ask what they'd be unhappy to go past. Dollars
+   If there's little to compare with, ask "How many active days of agent work will this take?",
+   run `aikyu-bets anchor "<idea>" --work-days N` and show the conversion it prints. Its rate is
+   their own, from their last 30 days of sessions; if it says it's using the published figure,
+   say that's someone else's average. Dollars
    are API-equivalent, so on a subscription it's a measure of how much agent work went in, not a
    bill. Skipping it is fine.
 

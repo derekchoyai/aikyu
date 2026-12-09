@@ -370,7 +370,17 @@ What past work cost in agent spend (API-equivalent):
   Decided bets: 6, median $18.20, middle half $9.10 to $31.00, range $4.00 to $62.00
   Shipped work, last 180 days: 23 piece(s), median $3.10, middle half $1.20 to $7.40, range $0.30 to $44.00. Includes small fixes, so it runs low for a whole feature.
   Like this idea: search, $22.40 against a $15.00 budget, keep
+  Your rate, last 30 days in this repo: $9.40 per active day (12 days), $3.10 per active hour.
+  3 active days of agent work at your rate is about $28.20.
 ```
+
+Days are often easier to guess than dollars, so `--work-days N` turns active days of agent work
+into dollars at your own rate. The rate comes from your last 30 days of sessions, which Claude Code
+keeps, so it works from day one, before you have any bets. Only with no sessions to read does it
+fall back to a published figure: about $13 per developer per active day, the average Anthropic's
+Claude Code docs give across enterprise deployments. That's someone else's average, so it's
+labelled as one. There's no built-in "a feature costs $X" table: features vary too much for one
+to mean anything.
 
 The number is yours. `show` and `status` track spend against it, across every session and
 person. Past 2× the budget, they say to stop and decide whether it's still worth building. The
@@ -482,7 +492,7 @@ skill will run the queries and record the results for you.
 | `aikyu-bets doc <id> [--write file \| --template]` | Prints the facts for a feature record, or checks and saves one to `.bets/features/<id>.md` |
 | `aikyu-bets context <file>… [--json]` | Which feature a file belongs to, and what to know before changing it (the hook uses this) |
 | `aikyu-bets similar "<idea>" [--json]` | Earlier bets that look like a new idea, and what was decided |
-| `aikyu-bets anchor "<idea>" [--days 180] [--json]` | What decided bets, shipped work and similar bets cost, to pick `--agent-budget` from |
+| `aikyu-bets anchor "<idea>" [--work-days N] [--days 180] [--json]` | What decided bets, shipped work and similar bets cost, and your rate per active day, to pick `--agent-budget` from |
 | `aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]` | What a demand test can catch for a budget, or what catching a lift costs |
 | `aikyu-bets open --stage demand --control "…" --budget USD --threshold 1.5 [--cpa USD] …` | Opens a demand test: feature ads vs your current pitch, before building |
 | `aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD` | Records a demand test's running totals and works out the lift |
@@ -505,7 +515,10 @@ Calls in sessions you link by hand always count.
   the measured cost of decided bets and of work shipped on the default branch, counting only
   work with a cost above zero. A branch counts as shipped when a merge commit brought it in, or
   when its tip is on the default branch and was committed after its agent work began
-  (fast-forwarded). Budget used = spend ÷ budget. The report's figure is the median of that ratio
+  (fast-forwarded). Your rate = cost of your calls in the last 30 days (this repo's, else all
+  your projects') ÷ active days (UTC days with any call), and ÷ active hours (time between calls,
+  gaps up to the idle gap). `--work-days N` multiplies N by the rate per active day. Budget
+  used = spend ÷ budget. The report's figure is the median of that ratio
   over decided bets with a budget.
 - *De-duplication matters.* Claude Code writes one API response as several lines, one per
   content block, each repeating the full token usage. Summing lines overstates cost by roughly

@@ -8409,50 +8409,6 @@ async function sessionCalls(dir, session, transcriptPath) {
   return { calls: dedupe(all).filter((c) => c.session === session), found: true };
 }
 
-// src/effort/budget.ts
-var round2 = (x) => Math.round(x * 100) / 100;
-function quantile(sorted, q) {
-  const i = (sorted.length - 1) * q;
-  const lo = Math.floor(i), hi = Math.ceil(i);
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
-}
-function spread(costs) {
-  const s = costs.filter((c) => Number.isFinite(c) && c > 0).sort((a, b) => a - b);
-  if (!s.length) return null;
-  return {
-    n: s.length,
-    median_usd: round2(quantile(s, 0.5)),
-    p25_usd: round2(quantile(s, 0.25)),
-    p75_usd: round2(quantile(s, 0.75)),
-    low_usd: round2(s[0]),
-    high_usd: round2(s.at(-1))
-  };
-}
-function spreadLine(s) {
-  return s.n === 1 ? `$${s.median_usd.toFixed(2)}` : `median $${s.median_usd.toFixed(2)}, middle half $${s.p25_usd.toFixed(2)} to $${s.p75_usd.toFixed(2)}, range $${s.low_usd.toFixed(2)} to $${s.high_usd.toFixed(2)}`;
-}
-function budgetUsed(spentUsd, budgetUsd) {
-  return Math.round(spentUsd / budgetUsd * 100) / 100;
-}
-var BUDGET_TRIPWIRE = 2;
-function budgetLine(spentUsd, budgetUsd) {
-  const used = budgetUsd > 0 ? spentUsd / budgetUsd : 0;
-  const base = `Agent budget: $${budgetUsd.toFixed(2)} \xB7 spent $${spentUsd.toFixed(2)} (${Math.round(used * 100)}%)`;
-  if (used >= BUDGET_TRIPWIRE) return `${base}. Past ${BUDGET_TRIPWIRE}\xD7 its budget: stop and decide whether it's still worth building.`;
-  if (used > 1) return `${base}. Over budget.`;
-  return base;
-}
-function budgetRecord(rows) {
-  const ratios = rows.map((r) => ({ id: r.id, ratio: r.spent_usd / r.budget_usd })).sort((a, b) => a.ratio - b.ratio);
-  const over = ratios.filter((r) => r.ratio > 1);
-  return {
-    bets: rows.length,
-    within: ratios.length - over.length,
-    median_ratio: ratios.length ? round2(quantile(ratios.map((r) => r.ratio), 0.5)) : null,
-    worst: over.length ? { id: over.at(-1).id, ratio: round2(over.at(-1).ratio) } : null
-  };
-}
-
 // src/effort/rollup.ts
 import { sep } from "node:path";
 var NEVER_AUTO_BRANCHES = /* @__PURE__ */ new Set(["main", "master", "trunk", "develop", "HEAD"]);
@@ -8589,6 +8545,74 @@ function totals(sessions) {
   return t;
 }
 var EFFORT_CAVEAT = "Agent cost is the API-equivalent price of Claude Code sessions on linked branches only (on a subscription plan you pay a flat fee, not this). It excludes your own time (unless entered), code review, maintenance after launch, and other tools.";
+
+// src/effort/budget.ts
+var PUBLISHED_RATE = {
+  usd_per_active_day: 13,
+  p90_usd_per_active_day: 30,
+  source: "Claude Code docs (code.claude.com/docs/en/costs), checked 2026-12-09: average across enterprise deployments; model and plan not stated"
+};
+function rateOf(calls, pricing, idleGapMinutes) {
+  if (!calls.length) return null;
+  let cost = 0;
+  const unpriced = /* @__PURE__ */ new Set();
+  for (const c of calls) {
+    const k = callCost(pricing, c);
+    if (k === null) unpriced.add(c.model);
+    else cost += k;
+  }
+  const days2 = new Set(calls.map((c) => new Date(c.ts).toISOString().slice(0, 10))).size;
+  const minutes = activeMinutes(calls, idleGapMinutes);
+  return {
+    active_days: days2,
+    cost_usd: Math.round(cost * 100) / 100,
+    usd_per_active_day: Math.round(cost / days2 * 100) / 100,
+    usd_per_active_hour: minutes > 0 ? Math.round(cost / (minutes / 60) * 100) / 100 : null,
+    unpriced_models: [...unpriced].sort()
+  };
+}
+var round2 = (x) => Math.round(x * 100) / 100;
+function quantile(sorted, q) {
+  const i = (sorted.length - 1) * q;
+  const lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+function spread(costs) {
+  const s = costs.filter((c) => Number.isFinite(c) && c > 0).sort((a, b) => a - b);
+  if (!s.length) return null;
+  return {
+    n: s.length,
+    median_usd: round2(quantile(s, 0.5)),
+    p25_usd: round2(quantile(s, 0.25)),
+    p75_usd: round2(quantile(s, 0.75)),
+    low_usd: round2(s[0]),
+    high_usd: round2(s.at(-1))
+  };
+}
+function spreadLine(s) {
+  return s.n === 1 ? `$${s.median_usd.toFixed(2)}` : `median $${s.median_usd.toFixed(2)}, middle half $${s.p25_usd.toFixed(2)} to $${s.p75_usd.toFixed(2)}, range $${s.low_usd.toFixed(2)} to $${s.high_usd.toFixed(2)}`;
+}
+function budgetUsed(spentUsd, budgetUsd) {
+  return Math.round(spentUsd / budgetUsd * 100) / 100;
+}
+var BUDGET_TRIPWIRE = 2;
+function budgetLine(spentUsd, budgetUsd) {
+  const used = budgetUsd > 0 ? spentUsd / budgetUsd : 0;
+  const base = `Agent budget: $${budgetUsd.toFixed(2)} \xB7 spent $${spentUsd.toFixed(2)} (${Math.round(used * 100)}%)`;
+  if (used >= BUDGET_TRIPWIRE) return `${base}. Past ${BUDGET_TRIPWIRE}\xD7 its budget: stop and decide whether it's still worth building.`;
+  if (used > 1) return `${base}. Over budget.`;
+  return base;
+}
+function budgetRecord(rows) {
+  const ratios = rows.map((r) => ({ id: r.id, ratio: r.spent_usd / r.budget_usd })).sort((a, b) => a.ratio - b.ratio);
+  const over = ratios.filter((r) => r.ratio > 1);
+  return {
+    bets: rows.length,
+    within: ratios.length - over.length,
+    median_ratio: ratios.length ? round2(quantile(ratios.map((r) => r.ratio), 0.5)) : null,
+    worst: over.length ? { id: over.at(-1).id, ratio: round2(over.at(-1).ratio) } : null
+  };
+}
 
 // src/review/evaluate.ts
 function addDays(date2, days2) {
@@ -10710,8 +10734,10 @@ function cmdSimilar(args) {
   console.log("\nMatched on shared words only. Whether it's really the same idea is your call.");
 }
 async function cmdAnchor(args) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, json: { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, "work-days": { type: "string" }, json: { type: "boolean" } } });
   const idea = positionals.join(" ").trim();
+  const workDays = num2(values["work-days"], "work-days");
+  if (workDays !== void 0 && !(workDays > 0)) throw new UserError("--work-days must be above 0: how many active days of agent work you expect.");
   let store = null;
   try {
     store = Store.open();
@@ -10729,10 +10755,27 @@ async function cmdAnchor(args) {
   } catch {
   }
   const alike = idea ? similarBets(idea, bets, { limit: 3 }).filter((m) => cost(m.bet) > 0) : [];
+  let rate = null;
+  try {
+    const { pricing } = loadPricing(store, PACKAGE_DIR);
+    const idle = store?.config().idle_gap_minutes ?? 5;
+    const recent = (await loadCalls(store)).calls.filter((c) => c.ts >= Date.parse(nowIso()) - 30 * 864e5);
+    const root = store?.root ?? findRepoRoot();
+    const paths = store ? store.repoPaths() : root ? [root] : [];
+    const here = recent.filter((c) => isUnder(c.cwd, paths));
+    const r = rateOf(here.length ? here : recent, pricing, idle);
+    if (r && r.cost_usd > 0) rate = { ...r, scope: here.length ? "repo" : "all" };
+  } catch {
+  }
+  const perDay = rate?.usd_per_active_day ?? PUBLISHED_RATE.usd_per_active_day;
   const out = {
     decided_bets: decided,
     shipped_work: shipped,
     days: days2,
+    rate: rate ?? null,
+    published_rate: rate ? null : PUBLISHED_RATE,
+    work_days: workDays ?? null,
+    work_days_usd: workDays !== void 0 ? Math.round(workDays * perDay * 100) / 100 : null,
     similar: alike.map((m) => ({ id: m.bet.id, title: m.bet.title, cost_usd: cost(m.bet), budget_usd: m.bet.agent_budget_usd, decision: m.bet.decision?.value ?? null }))
   };
   if (values.json) {
@@ -10743,7 +10786,11 @@ async function cmdAnchor(args) {
   if (decided) lines.push(`  Decided bets: ${decided.n}, ${spreadLine(decided)}`);
   if (shipped) lines.push(`  Shipped work, last ${days2} days: ${shipped.n} piece(s), ${spreadLine(shipped)}. Includes small fixes, so it runs low for a whole feature.`);
   for (const m of out.similar) lines.push(`  Like this idea: ${m.id}, $${m.cost_usd.toFixed(2)}${m.budget_usd ? ` against a $${m.budget_usd.toFixed(2)} budget` : ""}${m.decision ? `, ${m.decision}` : ", not decided yet"}`);
-  if (lines.length === 1) lines.push("  Nothing to compare with yet: no decided bets, and no measured cost in this repo's history. Pick a number you'd be unhappy to go past.");
+  if (lines.length === 1) lines.push("  Nothing like it to compare with yet: no decided bets, and no measured cost in this repo's shipped history.");
+  if (rate) lines.push(`  Your rate, last 30 days${rate.scope === "repo" ? " in this repo" : " across all your projects"}: $${rate.usd_per_active_day.toFixed(2)} per active day (${rate.active_days} day${rate.active_days === 1 ? "" : "s"})${rate.usd_per_active_hour !== null ? `, $${rate.usd_per_active_hour.toFixed(2)} per active hour` : ""}.${rate.unpriced_models.length ? ` Excludes models with no price: ${rate.unpriced_models.join(", ")}.` : ""}`);
+  else lines.push(`  No sessions of yours to read here. A published figure: about $${PUBLISHED_RATE.usd_per_active_day} per developer per active day, with 90% under $${PUBLISHED_RATE.p90_usd_per_active_day} (Claude Code docs, an enterprise average). It's someone else's average: a rough start only.`);
+  if (workDays !== void 0) lines.push(`  ${workDays} active day${workDays === 1 ? "" : "s"} of agent work at ${rate ? "your" : "that"} rate is about $${out.work_days_usd.toFixed(2)}.`);
+  else lines.push("  Easier to think in days? Add --work-days N to turn active days of agent work into dollars at this rate.");
   lines.push("The budget is yours to choose; these are only anchors. Pass it as --agent-budget USD when you open the bet.");
   console.log(lines.join("\n"));
 }
@@ -10910,7 +10957,7 @@ Over time          report \xB7 list \xB7 show \xB7 doctor
                  [--direction increase|decrease] [--kind rate|count|mean|custom] [--event E]
                  [--denominator-event E] [--guardrail-direction decrease] [--window 21]
                  [--branch B] [--policy-ok ids] [--effort-from YYYY-MM-DD] [--follows id] [--agent-budget USD]
-  aikyu-bets anchor "<idea>" [--days 180] [--json]   What past work cost, to pick an agent budget from
+  aikyu-bets anchor "<idea>" [--work-days N] [--days 180] [--json]   What past work cost, and your daily rate, to pick an agent budget
   aikyu-bets budget --cpa USD [--bar 1.5] [--lift 2] [--budget USD]   What a demand test can catch, and what it costs
   aikyu-bets open --stage demand --control "current pitch" --budget USD --threshold 2 [--cpa USD] ... (no --metric or --guardrail)
                  Test interest with ads before building: feature ads vs your current pitch, same budget

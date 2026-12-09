@@ -5,6 +5,52 @@
 // cost, from the builder's own history and earlier bets, because estimates anchored on your own
 // past work beat estimates from nothing. Later it shows how far off the budgets were.
 
+import type { Pricing } from "../model/types.js";
+import type { ApiCall } from "./claude-code.js";
+import { activeMinutes, callCost } from "./rollup.js";
+
+/**
+ * Published cost per active day, used only when there are no sessions of the person's own to read.
+ * Someone else's average: an enterprise mix of models, codebases and habits.
+ */
+export const PUBLISHED_RATE = {
+  usd_per_active_day: 13,
+  p90_usd_per_active_day: 30,
+  source: "Claude Code docs (code.claude.com/docs/en/costs), checked 2026-12-09: average across enterprise deployments; model and plan not stated",
+} as const;
+
+export interface Rate {
+  active_days: number;
+  cost_usd: number;
+  usd_per_active_day: number;
+  usd_per_active_hour: number | null;
+  /** Models seen with no price; their calls aren't in cost_usd. */
+  unpriced_models: string[];
+}
+
+/**
+ * What an active day (a UTC calendar day with any call) and an active hour (time between calls,
+ * gaps up to the idle gap) of agent work cost, over the given calls. Null if there are none.
+ */
+export function rateOf(calls: ApiCall[], pricing: Pricing, idleGapMinutes: number): Rate | null {
+  if (!calls.length) return null;
+  let cost = 0;
+  const unpriced = new Set<string>();
+  for (const c of calls) {
+    const k = callCost(pricing, c);
+    if (k === null) unpriced.add(c.model); else cost += k;
+  }
+  const days = new Set(calls.map((c) => new Date(c.ts).toISOString().slice(0, 10))).size;
+  const minutes = activeMinutes(calls, idleGapMinutes);
+  return {
+    active_days: days,
+    cost_usd: Math.round(cost * 100) / 100,
+    usd_per_active_day: Math.round((cost / days) * 100) / 100,
+    usd_per_active_hour: minutes > 0 ? Math.round((cost / (minutes / 60)) * 100) / 100 : null,
+    unpriced_models: [...unpriced].sort(),
+  };
+}
+
 export interface Spread {
   n: number;
   median_usd: number;

@@ -4,10 +4,10 @@
 //
 // Cheap on purpose, because it runs before every edit: it only calls the CLI when some record
 // under .bets/features/ mentions the file's path.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { betsRoot, runCli } from "./cli.mjs";
 
 const quiet = () => process.exit(0);
 let input;
@@ -16,12 +16,8 @@ const given = input?.tool_input?.file_path ?? input?.tool_input?.notebook_path;
 if (typeof given !== "string" || !given) quiet();
 const file = isAbsolute(given) ? given : resolve(input.cwd ?? process.cwd(), given);
 
-let root = dirname(file);
-while (!existsSync(join(root, ".bets"))) {
-  const up = dirname(root);
-  if (up === root) quiet();
-  root = up;
-}
+const root = betsRoot(dirname(file));
+if (!root) quiet();
 const rel = relative(root, file).split("\\").join("/");
 const features = join(root, ".bets", "features");
 let mentioned = false;
@@ -38,7 +34,7 @@ let seen = [];
 try { seen = JSON.parse(readFileSync(seenFile, "utf8")); } catch { /* first time this session */ }
 
 const args = ["context", rel, "--json", ...(seen.length ? ["--skip", seen.join(",")] : [])];
-const r = spawnSync("aikyu-bets", args, { cwd: root, encoding: "utf8", timeout: 8000, shell: process.platform === "win32" });
+const r = runCli(args, { cwd: root });
 if (r.status !== 0) quiet();
 let out;
 try { out = JSON.parse(r.stdout); } catch { quiet(); }

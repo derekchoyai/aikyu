@@ -85,6 +85,12 @@ export function renderReport(r: Report): string {
     ["Spend on killed bets", usd(r.spend_on_killed_usd), `${r.decided.kill} killed`],
     ...(r.demand.tests ? [["All-in cost per kept bet (agent + ads)", usd(r.demand.all_in_cost_per_kept_usd), `${usd(r.demand.ad_spend_usd)} of ads`]] : []),
   ]));
+  if (r.effort_by) {
+    const rows = (gs: { name: string | null; sessions: number; cost_usd: number; active_minutes: number }[]) => gs.map((g) => [g.name ?? "not recorded", usd(g.cost_usd), g.sessions, g.active_minutes]);
+    out.push("", "Who built it, and where (from session cost files in .bets/effort/; older sessions show as not recorded):", "");
+    out.push(mdTable(["Person", "Agent spend", "Sessions", "Active minutes"], rows(r.effort_by.who)));
+    out.push("", mdTable(["Environment", "Agent spend", "Sessions", "Active minutes"], rows(r.effort_by.where)));
+  }
   if (r.unpriced_models.length) out.push("", `Cost excludes models with no price entry: ${r.unpriced_models.join(", ")}.`);
   if (r.retro.bets) out.push("", `Includes ${r.retro.bets} retro bet(s), backfilled for features that had already shipped: ${usd(r.retro.measured_cost_usd)} measured${r.retro.estimated_cost_usd ? `, plus an estimated ${usd(r.retro.estimated_cost_usd)} (range ${usd(r.retro.estimated_low_usd)} to ${usd(r.retro.estimated_high_usd)}) for older work whose transcripts were gone, not included above` : ""}. Retro bets never count toward calibration.`);
   out.push("", "## Discipline", "");

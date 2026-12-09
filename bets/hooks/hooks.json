@@ -1,11 +1,14 @@
 {
-  "description": "Mention a due or overdue bet review once at session start. Before an edit to a file a feature record lists, add that feature's intent and bar to the agent's context once per session. Silent otherwise; never blocks.",
+  "description": "Where aikyu-bets isn't installed (cloud sessions), put the plugin's bundled copy on PATH. Mention a due or overdue bet review once at session start. Before an edit to a file a feature record lists, add that feature's intent and bar to the agent's context once per session. Before a git commit in a session that counts toward a bet, refresh that session's cost file in .bets/effort/ and stage it (that one file only). Never blocks.",
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup",
         "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"",
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -13,7 +16,21 @@
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/before-edit.mjs\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/before-edit.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/before-commit.mjs\"",
+            "timeout": 20
+          }
         ]
       }
     ]

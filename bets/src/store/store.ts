@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import type { Bet, Config, Policy, Pricing } from "../model/types.js";
 import { validateBet, validateConfig, validatePolicy, validatePricing, ValidationError } from "../model/validate.js";
+import { RECEIPTS_DIR, applyReceipts, receiptFileName, receiptProblems, withoutReceipted, type Receipt } from "../effort/receipts.js";
 
 export class UserError extends Error {}
 
@@ -76,24 +77,72 @@ export class Store {
     return existsSync(this.betPath(id));
   }
 
+  /** A bet with its sessions' cost files (.bets/effort/) applied. */
   bet(id: string): Bet {
     const p = this.betPath(id);
     if (!existsSync(p)) throw new UserError(`No bet called "${id}". Run \`aikyu-bets list\` to see bet ids.`);
-    return validateBet(readYaml(p), p);
+    return this.withReceipts(validateBet(readYaml(p), p), this.receipts());
   }
 
   bets(): Bet[] {
     const d = join(this.dir, "bets");
     if (!existsSync(d)) return [];
+    const receipts = this.receipts();
     return readdirSync(d)
       .filter((f) => f.endsWith(".yaml"))
       .sort()
-      .map((f) => validateBet(readYaml(join(d, f)), join(d, f)));
+      .map((f) => this.withReceipts(validateBet(readYaml(join(d, f)), join(d, f)), receipts));
   }
 
+  private withReceipts(bet: Bet, receipts: Map<string, Receipt>): Bet {
+    if (receipts.size) bet.effort.sessions = applyReceipts(bet.id, bet.effort.sessions, receipts);
+    return bet;
+  }
+
+  /** Sessions held in a cost file stay out of the YAML, so people don't edit the same lines. */
   saveBet(bet: Bet): void {
     mkdirSync(join(this.dir, "bets"), { recursive: true });
-    writeFileSync(this.betPath(bet.id), YAML.stringify(bet, { lineWidth: 100 }));
+    const receipts = this.receipts();
+    const out = receipts.size ? { ...bet, effort: { ...bet.effort, sessions: withoutReceipted(bet.id, bet.effort.sessions, receipts) } } : bet;
+    writeFileSync(this.betPath(bet.id), YAML.stringify(out, { lineWidth: 100 }));
+  }
+
+  receiptsDir(): string {
+    return join(this.dir, RECEIPTS_DIR);
+  }
+
+  /** Every session cost file, by session id. A malformed file is an error, like a malformed bet. */
+  receipts(): Map<string, Receipt> {
+    const d = this.receiptsDir();
+    const out = new Map<string, Receipt>();
+    if (!existsSync(d)) return out;
+    for (const f of readdirSync(d).filter((x) => x.endsWith(".json")).sort()) {
+      const p = join(d, f);
+      let v: unknown;
+      try { v = JSON.parse(readFileSync(p, "utf8")); } catch (e) { throw new ValidationError(p, [`could not parse JSON: ${(e as Error).message.split("\n")[0]}`]); }
+      const problems = receiptProblems(v);
+      if (problems.length) throw new ValidationError(p, problems);
+      const r = v as Receipt;
+      out.set(r.session, r);
+    }
+    return out;
+  }
+
+  /** Writes the cost file. Returns its path, and whether its content changed (ignoring updated_at). */
+  saveReceipt(r: Receipt): { path: string; changed: boolean } {
+    const p = join(this.receiptsDir(), receiptFileName(r.session));
+    let changed = true;
+    if (existsSync(p)) {
+      try {
+        const prev = JSON.parse(readFileSync(p, "utf8"));
+        changed = JSON.stringify({ ...prev, updated_at: null }) !== JSON.stringify({ ...r, updated_at: null });
+      } catch { /* rewrite */ }
+    }
+    if (changed) {
+      mkdirSync(this.receiptsDir(), { recursive: true });
+      writeFileSync(p, JSON.stringify(r, null, 2) + "\n");
+    }
+    return { path: p, changed };
   }
 
   writeReview(name: string, content: string): string {

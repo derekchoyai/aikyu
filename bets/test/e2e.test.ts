@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import YAML from "yaml";
-import { FIX, PKG } from "./helpers.js";
+import { BASE_ENV, FIX, PKG } from "./helpers.js";
 
 const CLI = join(PKG, "dist", "cli.js");
 const repo = mkdtempSync(join(tmpdir(), "bets-e2e-"));
@@ -16,7 +16,7 @@ const home = mkdtempSync(join(tmpdir(), "bets-home-"));
 function run(args: string[], today: string, expect = 0): string {
   const r = spawnSync(process.execPath, [CLI, ...args], {
     cwd: repo, encoding: "utf8",
-    env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "transcripts") },
+    env: { ...BASE_ENV, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "transcripts") },
   });
   assert.equal(r.status, expect, `aikyu-bets ${args.join(" ")}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
   return r.stdout + r.stderr;
@@ -145,7 +145,7 @@ test("full loop through the CLI", () => {
 test("extend once, then a second extension needs --force", () => {
   const r2 = mkdtempSync(join(tmpdir(), "bets-ext-"));
   const go = (args: string[], today: string, expect = 0) => {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r2, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "none") } });
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r2, encoding: "utf8", env: { ...BASE_ENV, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "none") } });
     assert.equal(r.status, expect, r.stdout + r.stderr);
     return r.stdout + r.stderr;
   };
@@ -165,11 +165,11 @@ test("backfill: history finds shipped work and its cost; a retro bet reviews it 
   const r3 = realpathSync(mkdtempSync(join(tmpdir(), "bets-retro-")));
   const tx = mkdtempSync(join(tmpdir(), "bets-retro-tx-"));
   const go = (args: string[], today: string, expect = 0) => {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r3, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: tx, AIKYU_BETS_NO_CACHE: "1" } });
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r3, encoding: "utf8", env: { ...BASE_ENV, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: tx, AIKYU_BETS_NO_CACHE: "1" } });
     assert.equal(r.status, expect, `aikyu-bets ${args.join(" ")}\n${r.stdout}${r.stderr}`);
     return r.stdout + r.stderr;
   };
-  const git = (args: string[], when: string) => execFileSync("git", args, { cwd: r3, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+  const git = (args: string[], when: string) => execFileSync("git", args, { cwd: r3, env: { ...BASE_ENV, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
   git(["init", "-q", "-b", "main"], "2026-10-01T12:00:00Z");
   writeFileSync(join(r3, "app.txt"), "a\n");
   git(["add", "."], "2026-10-01T12:00:00Z");
@@ -236,7 +236,7 @@ test("backfill: history finds shipped work and its cost; a retro bet reviews it 
   const hook = (file: string, session: string) => {
     const r = spawnSync(process.execPath, [join(PKG, "hooks", "before-edit.mjs")], {
       input: JSON.stringify({ session_id: session, cwd: r3, hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: file } }),
-      encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, AIKYU_HOME: home, AIKYU_BETS_TODAY: "2026-12-05", AIKYU_BETS_TRANSCRIPTS: tx },
+      encoding: "utf8", env: { ...BASE_ENV, PATH: `${bin}:${process.env.PATH}`, AIKYU_HOME: home, AIKYU_BETS_TODAY: "2026-12-05", AIKYU_BETS_TRANSCRIPTS: tx },
     });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
@@ -262,7 +262,7 @@ test("backfill: history finds shipped work and its cost; a retro bet reviews it 
 test("demand test: plan the budget, run ads against the current pitch, then build only what pulls", () => {
   const r4 = mkdtempSync(join(tmpdir(), "bets-demand-"));
   const go = (args: string[], today: string, expect = 0) => {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r4, encoding: "utf8", env: { ...process.env, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "none") } });
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: r4, encoding: "utf8", env: { ...BASE_ENV, AIKYU_BETS_TODAY: today, AIKYU_HOME: home, AIKYU_BETS_TRANSCRIPTS: join(FIX, "none") } });
     assert.equal(r.status, expect, `aikyu-bets ${args.join(" ")}\n${r.stdout}${r.stderr}`);
     return r.stdout + r.stderr;
   };

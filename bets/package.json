@@ -1,6 +1,6 @@
 {
   "name": "aikyu-bets",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Treat every feature as a bet: write down what you expect before you build, see what the coding agent spent on it, check the result on a set date, and keep a track record of your product calls.",
   "license": "Apache-2.0",
   "type": "module",
@@ -26,7 +26,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && tsc -p tsconfig.test.json && node --test .test-dist/test/*.test.js",
     "prepack": "npm run build"
@@ -48,6 +48,7 @@
   "devDependencies": {
     "@types/node": "^20.14.0",
     "ajv": "^8.17.1",
+    "esbuild": "^0.24.2",
     "typescript": "^5.5.3"
   },
   "repository": {

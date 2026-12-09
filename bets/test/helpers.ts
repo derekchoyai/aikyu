@@ -23,3 +23,8 @@ export function makeBet(over: Partial<Bet> = {}): Bet {
 export const reading = (metric: string, value: number | null, n: number | null, baseline: number | null = null) => ({
   metric, value, n, baseline, method: "manual" as const, window: { from: "2026-11-05", to: "2026-11-26" }, caveats: [], source: "test", fetched_at: "2026-11-30T00:00:00Z",
 });
+
+/** The environment for spawned CLIs and hooks, without the running session's own identity. */
+export const BASE_ENV: NodeJS.ProcessEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([k]) => !["CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_REMOTE", "CLAUDE_ENV_FILE", "AIKYU_BETS_WHO", "AIKYU_BETS_WHERE"].includes(k)),
+);

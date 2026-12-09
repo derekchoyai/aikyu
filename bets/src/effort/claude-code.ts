@@ -16,7 +16,7 @@
 
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 export interface ApiCall {
@@ -150,4 +150,18 @@ export class ClaudeCodeSource implements EffortSource {
     }
     return calls;
   }
+}
+
+/**
+ * One session's calls: its own transcript plus its subagents' (<session>/subagents/). Pass the
+ * transcript path when it is known (hooks are given it); otherwise it is looked up under dir.
+ */
+export async function sessionCalls(dir: string, session: string, transcriptPath?: string | null): Promise<{ calls: ApiCall[]; found: boolean }> {
+  let main = transcriptPath && existsSync(transcriptPath) ? transcriptPath : null;
+  if (!main) main = listTranscripts(dir).find((f) => basename(f) === `${session}.jsonl`) ?? null;
+  if (!main) return { calls: [], found: false };
+  const files = [main, ...listTranscripts(join(dirname(main), session))];
+  const all: ApiCall[] = [];
+  for (const f of files) all.push(...(await readTranscript(f)));
+  return { calls: dedupe(all).filter((c) => c.session === session), found: true };
 }

@@ -143,6 +143,17 @@ ${c.checked ? `<h3>Did the reason hold?</h3><p class="lede">Your own account at 
 ${rs.with_reasoning < 10 ? `<p class="note">Based on ${rs.with_reasoning} resolved bet(s) with a recorded reason: patterns this early can be noise.</p>` : ""}</section>`;
 }
 
+/** Agent spend by person and by environment, from session cost files. */
+function byWhom(r: Report): string {
+  if (!r.effort_by) return "";
+  const t = (head: string, gs: NonNullable<Report["effort_by"]>["who"]) => `<table><thead><tr><th scope="col">${head}</th><th scope="col">Agent spend</th><th scope="col">Sessions</th><th scope="col">Active minutes</th></tr></thead><tbody>${gs
+    .map((g) => `<tr><th scope="row">${esc(g.name ?? "not recorded")}</th><td>${esc(usd(g.cost_usd))}</td><td>${g.sessions}</td><td>${g.active_minutes}</td></tr>`).join("")}</tbody></table>`;
+  return `<h3>Who built it, and where</h3>
+${t("Person", r.effort_by.who)}
+${t("Environment", r.effort_by.where)}
+<p class="note">From session cost files in .bets/effort/. Sessions from before them show as not recorded.</p>`;
+}
+
 function demandSection(r: Report): string {
   const dm = r.demand;
   if (!dm.tests) return "";
@@ -288,7 +299,7 @@ ${demandSection(r)}
 ${calibrationChart(r)}</section>
 <section><h2>What it cost</h2>
 <p class="lede">Agent spend per bet, API-equivalent. On a subscription you pay a flat fee, not this.${r.unpriced_models.length ? ` Excludes models with no price entry: ${esc(r.unpriced_models.join(", "))}.` : ""}${r.retro.bets ? ` ↺ marks ${r.retro.bets} retro bet(s), backfilled for features that had already shipped; “+~” is an estimate for older work whose transcripts were gone, not included in the totals.` : ""}</p>
-${costBars(r.rows)}</section>
+${costBars(r.rows)}${byWhom(r)}</section>
 ${catalog(r, opts.records ?? {})}
 <section><h2>Discipline</h2>
 <table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Based on</th></tr></thead><tbody>

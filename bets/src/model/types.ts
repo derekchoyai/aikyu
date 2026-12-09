@@ -88,6 +88,9 @@ export interface SessionEffort {
   last: string;
   models: string[];
   unpriced_models: string[];
+  /** From the session's cost file in .bets/effort/, when it has one. */
+  who?: string | null;
+  where?: string;
 }
 
 export interface Review {

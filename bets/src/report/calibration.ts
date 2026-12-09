@@ -33,6 +33,7 @@ import type { Bet, DecisionValue, Outcome, Status } from "../model/types.js";
 import { addDays } from "../review/evaluate.js";
 import { totals } from "../effort/rollup.js";
 import { adSpend } from "../demand/bet.js";
+import { effortBy, type ByWhom } from "../effort/receipts.js";
 
 export interface Bucket { range: string; n: number; mean_prediction: number | null; hit_rate: number | null }
 
@@ -118,6 +119,8 @@ export interface Report {
     followed: { pairs: number; demand_hit_build_hit: number; demand_hit_build_miss: number; demand_miss_build_hit: number; demand_miss_build_miss: number };
     all_in_cost_per_kept_usd: number | null;
   };
+  /** Agent cost by who ran the sessions and where, from session cost files. Null when there are none. */
+  effort_by: { who: ByWhom[]; where: ByWhom[] } | null;
   rows: BetRow[];
 }
 
@@ -247,6 +250,11 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
       followed: { pairs: pairsDB.length, demand_hit_build_hit: countDB(true, true), demand_hit_build_miss: countDB(true, false), demand_miss_build_hit: countDB(false, true), demand_miss_build_miss: countDB(false, false) },
       all_in_cost_per_kept_usd: kept ? round((totalCost + adTotal) / kept, 2) : null,
     },
+    effort_by: (() => {
+      const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions));
+      if (!sessions.some(([, s]) => s.who !== undefined)) return null;
+      return { who: effortBy(sessions, "who"), where: effortBy(sessions, "where") };
+    })(),
     rows: bets.map((b) => {
       const t = totals(b.effort.sessions);
       const shown = b.ai_prediction && aiRevealed(b) ? { p: b.ai_prediction.p, model: b.ai_prediction.model } : null;

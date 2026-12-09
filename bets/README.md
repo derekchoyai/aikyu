@@ -357,6 +357,44 @@ The honest limit is that Claude Code deletes transcripts after 30 days by defaul
 | Codex CLI (`~/.codex/sessions/**/rollout-*.jsonl`) | Token counts, plus the session's git branch and repo | Yes, but no prices. Not read yet; it would plug in as another `EffortSource` |
 | Commit trailers ([`Co-Authored-By: Claude …`](https://code.claude.com/docs/en/settings-reference#attribution)) | Which commits an agent helped write | No cost. Used to decide what to estimate |
 
+## Many sessions, machines and people
+
+Each Claude Code session that works on a bet keeps its agent cost in its own small file,
+`.bets/effort/<session-id>.json`, committed with the work. Only that session writes the file, so
+git merges any number of them without conflicts: your laptop, your cloud sessions and your
+teammates'. Everything that reads a bet adds them up, and counts each session once.
+
+A session counts toward a bet when:
+
+- it opened the bet,
+- it was claimed for it: `aikyu-bets claim <id>`. The skill does this when a session starts
+  building for a bet, and asks which one if it can't tell. Or:
+- it works on the bet's linked branch.
+
+Cloud sessions work on branches named for the session, and their transcripts are deleted with
+the container when the session ends. So just before each `git commit`, the plugin refreshes the
+session's cost file and stages it, and the cost travels with the work. Nothing needs installing in
+the cloud: the plugin carries its own copy of the CLI.
+
+`show` and `report` then split agent spend by person and by environment:
+
+```text
+By person: unknown $1.20 (1 session) · Dana $0.60 (1 session) · Sam $0.40 (1 session)
+By environment: cloud $1.60 (2 sessions) · local $0.60 (1 session)
+```
+
+"Who" is your git `user.name`. Cloud sessions commit as a bot, so set `AIKYU_BETS_WHO` to your
+name in the cloud environment's variables (it isn't a secret). Otherwise those sessions show as
+"unknown". A cost file holds token counts, times, model names, the branch and that name. It never
+holds prompts, code or an email address.
+
+What this doesn't cover:
+
+- Cost reaches everyone when the commit is pushed. A session that's thrown away without a push
+  keeps its cost to itself, and so does work after the last commit.
+- In a public repo, cost files publish each person's name and spend.
+- Only Claude Code sessions are counted.
+
 ## Install
 
 > Not on npm yet. Until it is, install from source.
@@ -372,9 +410,17 @@ Then add the skill to Claude Code as a plugin:
 /plugin install aikyu-bets@aikyu
 ```
 
-The plugin adds the skill and two quiet hooks: one mentions a due review at session start, and
-one gives the agent a feature's record before it edits that feature's files. Both need
-`aikyu-bets` on your `PATH`, and both stay silent when there's nothing to say.
+The plugin adds the skill and three quiet hooks:
+
+- At session start, it mentions a due review.
+- Before an edit, it gives the agent a feature's record.
+- Before a `git commit`, it stages this session's cost file. It stages only that file, and only
+  when the session counts toward a bet.
+
+They run the plugin's own copy of the CLI, so they work without anything installed. That includes
+cloud sessions, once you add the plugin to your claude.ai account. Where `aikyu-bets` isn't
+installed, the plugin also puts its copy on the session's `PATH`. The hooks never block anything
+and stay silent when there's nothing to say.
 
 In your product repo:
 
@@ -400,7 +446,9 @@ skill will run the queries and record the results for you.
 | `aikyu-bets open --retro --from <unit> [--from <unit>] … (no --p)` | Backfills a bet for a shipped feature, with its measured (and estimated) cost frozen in |
 | `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction, why or pre-mortem) |
 | `aikyu-bets ai-predict <id> --p 0.4 --model m [--why "…"]` | Seals an AI forecast; only before the bet goes live, only once, never printed back |
-| `aikyu-bets status` | The bet on this branch, and its effort so far |
+| `aikyu-bets status` | The bet on this branch or session, its effort so far, and any cost files not yet committed |
+| `aikyu-bets claim <id> [--session id] [--who name]` | Counts this Claude Code session toward a bet, whatever the branch or machine, and writes its cost file |
+| `aikyu-bets capture [--session id] [--stage]` | Refreshes this session's cost file in `.bets/effort/` (the commit hook runs this) |
 | `aikyu-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
 | `aikyu-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks it live; the window starts |
 | `aikyu-bets record <id> --metric m --value v --n n --method m [--baseline b]` | Adds a reading |
@@ -500,7 +548,7 @@ you really are. That's the number to watch.
 | | |
 |---|---|
 | **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. For `history`, also `git log` of the default branch (subjects, dates, line counts, trailers). |
-| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates, reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. |
+| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates (in `effort/`, one file per session, with who ran it and where), reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. `.gitattributes` lets git merge that log when several people add to it at once. |
 | **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast, and which feature notes the hook already showed in each session (pruned after a week). Delete it any time. |
 | **Network** | None. It makes no network calls at all. |
 | **Secrets** | Never in `.bets/`. `aikyu-bets doctor` warns if anything there looks like a key. |
@@ -523,7 +571,8 @@ you really are. That's the number to watch.
   windows, or make bigger bets that would show up.
 - **The transcript format isn't a public contract.** It was checked on 2026-12-03. If Claude
   Code changes it, `aikyu-bets doctor` is the first place it will show.
-- **Effort is Claude Code only**, on linked branches. Your own time is self-reported at decision.
+- **Effort is Claude Code only**, from sessions linked or claimed for the bet. Your own time is
+  self-reported at decision. Cloud sessions' cost counts only once it's committed and pushed.
 - **Demand tests measure interest, and the ad too.** A great ad for a weak feature wins. Judging
   all versions together helps; the demand → build table tells you if it's working. Ad platforms
   also steer each ad to whoever clicks, so two ad sets can reach different people: use the

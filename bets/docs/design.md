@@ -27,6 +27,7 @@ file records where v0.1 differs from it and why, so the reasons survive.
 | 19 | — | Feature records (`doc`): AI-written, CLI-checked, at `.bets/features/<id>.md` | Documentation that happens at go-live and decision, when the facts are in hand, instead of never. Intent is quoted verbatim (hypothesis and why) because rewriting intent from code is how it gets lost. The check reuses the memo idea: required sections, verbatim intent, backticked paths must exist or be in the changed files, every number must be a fact, ≤450 words. A template covers no-skill use. Files are found from the units' commits (first-parent diff) and linked branches; `.bets/` is excluded. |
 | 21 | — | Records are read back: a PreToolUse hook (`context`) and `similar` | Written docs that nothing reads decay. The hook adds the feature's intent, bar and decision to the agent's context before it edits a file the record lists (`hookSpecificOutput.additionalContext`, no permission decision, so it never blocks or prompts), once per feature per session, and only calls the CLI when a record mentions the path, because it runs before every edit. Records store their file list in front matter so the lookup doesn't depend on prose; older records fall back to the paths under "What was built" only. `similar` is IDF-weighted shared words (log(1 + N/df), floor 1.5), not embeddings or a model: deterministic, testable, explainable ("shared words: celebration, animation"), and the person judges whether it's the same idea. Matches inform; they never block opening a bet. |
 | 22 | — | Demand tests (`--stage demand`, `budget`, `demand`) | Early products can't read in-product metrics, so most bets end inconclusive. Buying traffic for one feature's message gets a readable number in days, and asks the early-stage question: does this pull in *new* people? Kept as its own bet that a build bet `--follows`, so both get a prediction and the report can show whether demand predicted the outcome; that table is the point, since ad interest may not predict use. Metric fixed as signups per dollar vs a control ad at equal spend (per dollar, so ad appeal counts). Stopping rule fixed: the budget, not the result. Hit needs the bar AND an interval above 1×, and the planner computes the chance of a hit under that exact rule rather than a textbook approximation, which surfaced that a real lift at the bar is a coin flip. Read-only: it never creates or edits ads. Details in [demand-tests.md](demand-tests.md). |
+| 23 | — | Per-session cost files in `.bets/effort/`, captured at commit, and a bundled CLI | Effort was a snapshot in each bet's YAML, refreshed wherever the CLI ran with the transcripts at hand. Three things broke with cloud sessions and teams. Cloud transcripts are deleted with the container. Cloud branches are named for the session, so branch attribution missed them. And everyone rewrote the same YAML lines, so concurrent work conflicted. Now each session writes its own file, so there is one writer per file and git merges them without conflicts. A session is attributed by claim (`claim`, or automatically by `open`), not only by branch. The cost file is captured by a PreToolUse hook on `git commit` and staged then, because commit is the moment the work leaves the machine. A Stop hook was rejected: it would leave a modified file after every turn, and in the cloud the final turn's file is never committed anyway. Files are merged into bets when read (more calls wins, per session), and a cost file is the authority on which bet its session counts toward, so one session never counts twice. The YAML keeps only what no cost file holds. `events.jsonl` gets `merge=union`. The plugin ships `cli/aikyu-bets.mjs` (esbuild, with its dependency inside, and CI checks it matches `src/`), and the session-start hook adds it to `PATH` through `CLAUDE_ENV_FILE`, so cloud sessions need no setup script. "Who" comes from `AIKYU_BETS_WHO`, else git `user.name` (bots excluded), else the local login. Never an email: these files are committed, often to public repos. |
 | 20 | — | Team votes deferred | A vote on the decision dilutes ownership; the useful team version is independent forecasts revealed together. Built when a team uses the tool, not before. |
 | 13 | Decisions can be changed | Decisions are final; `extend` is the only re-open | A track record you can edit isn't a track record. Change of mind = a new, linked bet. |
 
@@ -41,10 +42,32 @@ possibly `.jsonl.zst`) carry `session_meta.git.branch` and `token_count` events 
 the format is source-level, not documented. Codex is the most useful next `EffortSource`.
 `cleanupPeriodDays` has no "never" value; the docs suggest a large number.
 
+## The hooks run the plugin's own CLI
+
+`hooks/cli.mjs` runs `cli/aikyu-bets.mjs` with the same Node that runs the hook. That file is the
+CLI bundled with its dependency, at the plugin's own version. It falls back to an `aikyu-bets` on
+`PATH` only if the bundle is missing. So the hooks need no install, and can't run a different
+version from the skill's.
+
 ## The SessionStart hook
 
-It runs `aikyu-bets list --json` (reads files only, never scans transcripts, never writes) and
-prints one line when a review is due or overdue. Silent otherwise, and silent on any error.
+Runs on every start, resume, clear and compact. If `aikyu-bets` isn't on `PATH` and Claude Code
+gives a `CLAUDE_ENV_FILE`, it appends `export PATH="$PATH:<plugin>/cli"`, so the session's
+commands find the plugin's copy. It appends rather than prepends, so an installed CLI still wins.
+On a fresh start in a repo with `.bets/`, it runs `aikyu-bets list --json` (reads files only,
+never scans transcripts, never writes) and prints one line when a review is due or overdue.
+Silent otherwise, and silent on any error.
+
+## The commit hook
+
+A PreToolUse hook on `Bash`. It does nothing unless the command runs `git commit`, also with
+options before the subcommand (`git -C dir commit`). Then it runs `aikyu-bets capture --hook
+--stage` with the hook's input. That reads only this session's transcript and its subagents'
+(the input gives `transcript_path`), and finds the session's bet. The bet comes from its cost
+file, then a session link, then the one open bet on its branch; if none, it stays silent. It
+rewrites `.bets/effort/<session>.json` if anything changed, stages that one file, and tells the
+agent it did, so the agent leaves it in the commit. It never blocks the commit, and any error
+means silence.
 
 ## The PreToolUse hook
 

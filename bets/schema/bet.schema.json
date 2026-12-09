@@ -343,12 +343,23 @@
               "active_minutes": {
                 "type": "number",
                 "minimum": 0
+              },
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "From the session's cost file in .bets/effort/: who ran it, or null if unknown."
+              },
+              "where": {
+                "type": "string",
+                "description": "From the session's cost file: cloud, local, or AIKYU_BETS_WHERE."
               }
             }
           }
         }
       },
-      "description": "Per-session aggregates (token counts, times, model names). Kept so totals survive transcript cleanup."
+      "description": "Per-session aggregates (token counts, times, model names). Kept so totals survive transcript cleanup. Sessions that have a cost file in .bets/effort/ are kept there instead, and merged in when the bet is read."
     },
     "reviews": {
       "type": "array",

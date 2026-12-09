@@ -18,7 +18,8 @@ import { detectableLift, liftOf, plan as demandPlan } from "./demand/demand.js";
 import { RECORD_RULES, RECORD_SECTIONS, checkRecord, templateRecord, type RecordFacts } from "./record/record.js";
 import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./record/lookup.js";
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
-import { ClaudeCodeSource, type ApiCall } from "./effort/claude-code.js";
+import { ClaudeCodeSource, sessionCalls, type ApiCall } from "./effort/claude-code.js";
+import { effortBy, receiptFileName, type Receipt } from "./effort/receipts.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
 import { addDays, evaluate, recommend } from "./review/evaluate.js";
 import { KILL_CHECKLIST, checkMemoNumbers, templateMemo } from "./review/memo.js";
@@ -88,12 +89,147 @@ async function refreshEffort(store: Store, bet: Bet, calls?: ApiCall[]): Promise
   const all = calls ?? (await loadCalls(store)).calls;
   const mine = attribute(all, bet, store.repoPaths(), Date.parse(nowIso()));
   const fresh = sessionEfforts(mine, pricing, store.config().idle_gap_minutes);
+  const receipts = store.receipts();
+  for (const id of Object.keys(fresh)) if (receipts.has(id) && receipts.get(id)!.bet !== bet.id) delete fresh[id];
   const { sessions, changed } = mergeSnapshot(bet.effort.sessions, fresh);
   if (changed) {
     bet.effort = { updated_at: nowIso(), sessions };
     store.saveBet(bet);
   }
   return totals(bet.effort.sessions);
+}
+
+// ---------- session cost files (.bets/effort/) ----------
+
+/** events.jsonl is append-only, so a union merge keeps everyone's lines instead of conflicting. */
+const GITATTRIBUTES = "events.jsonl merge=union\n";
+
+const BOT_NAME = /^(claude|claude code|github-actions)$|\[bot\]$/i;
+
+/** Where this session runs: AIKYU_BETS_WHERE, else cloud or local. */
+function whereAmI(): string {
+  return process.env.AIKYU_BETS_WHERE || (process.env.CLAUDE_CODE_REMOTE === "true" ? "cloud" : "local");
+}
+
+/** Who to name in a cost file: AIKYU_BETS_WHO, else git user.name (not a bot), else the local login. Never an email. */
+function whoAmI(): string | null {
+  if (process.env.AIKYU_BETS_WHO) return process.env.AIKYU_BETS_WHO;
+  try {
+    const n = execFileSync("git", ["config", "user.name"], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    if (n && !BOT_NAME.test(n) && !n.includes("@")) return n;
+  } catch { /* fall through */ }
+  if (whereAmI() === "local") { try { return userInfo().username || null; } catch { /* none */ } }
+  return null;
+}
+
+/** Which bet a session counts toward when nobody said: its cost file, a session link, or its one linked branch. */
+function betForSession(store: Store, session: string, calls: ApiCall[]): Bet | null {
+  const bets = store.bets();
+  const r = store.receipts().get(session);
+  if (r) return bets.find((b) => b.id === r.bet) ?? null;
+  const linked = bets.filter((b) => b.links.sessions.includes(session));
+  if (linked.length === 1) return linked[0]!;
+  const branch = [...calls].reverse().find((c) => c.branch)?.branch ?? null;
+  if (!branch || NEVER_AUTO_BRANCHES.has(branch)) return null;
+  const onBranch = bets.filter((b) => !b.decision && b.origin !== "retro" && b.links.branches.includes(branch));
+  return onBranch.length === 1 ? onBranch[0]! : null;
+}
+
+/** Measure one session from its transcript and write its cost file for a bet. */
+async function writeReceipt(store: Store, bet: Bet, session: string, opts: { transcript?: string | null; who?: string } = {}) {
+  const { pricing } = loadPricing(store, PACKAGE_DIR);
+  const { calls, found } = await sessionCalls(transcriptsDir(store.config()), session, opts.transcript);
+  const from = Date.parse(bet.effort_from);
+  const to = bet.decided_at ? Date.parse(bet.decided_at) : Infinity;
+  const mine = calls.filter((c) => c.ts >= from && c.ts <= to);
+  let effort = sessionEfforts(mine, pricing, store.config().idle_gap_minutes)[session] ?? null;
+  const prev = store.receipts().get(session);
+  // A transcript only grows; a smaller or missing one means this isn't the machine the session ran on.
+  if (prev?.effort && prev.bet === bet.id && (!effort || prev.effort.calls > effort.calls)) effort = prev.effort;
+  const receipt: Receipt = {
+    version: 1, session, bet: bet.id,
+    who: opts.who ?? prev?.who ?? whoAmI(),
+    where: prev?.where ?? whereAmI(),
+    branch: [...calls].reverse().find((c) => c.branch)?.branch ?? prev?.branch ?? null,
+    updated_at: nowIso(),
+    effort,
+  };
+  const saved = store.saveReceipt(receipt);
+  return { receipt, found, moved: prev && prev.bet !== bet.id ? prev.bet : null, ...saved };
+}
+
+/** Cost files in .bets/effort/ that git doesn't have yet. Empty if git can't tell. */
+function uncommittedReceipts(store: Store): string[] {
+  try {
+    const out = execFileSync("git", ["status", "--porcelain", "--untracked-files=all", "--", relative(store.root, store.receiptsDir()) || "."], { cwd: store.root, stdio: ["ignore", "pipe", "ignore"] }).toString();
+    return out.split("\n").filter((l) => l.trim()).map((l) => l.slice(3));
+  } catch { return []; }
+}
+
+const UNCOMMITTED = (n: number) => `${n} session cost file(s) in .bets/effort/ aren't committed. Commit them with the work, or that cost stays on this machine only.`;
+
+/** "By person" and "by environment" lines, when any session has a cost file. */
+function byLines(sessions: Record<string, import("./model/types.js").SessionEffort>): string {
+  const entries = Object.entries(sessions);
+  if (!entries.some(([, s]) => s.who !== undefined)) return "";
+  const fmt = (key: "who" | "where", none: string) => effortBy(entries, key).map((g) => `${g.name ?? none} ${usd(g.cost_usd)} (${g.sessions} session${g.sessions === 1 ? "" : "s"})`).join(" · ");
+  return `\nBy person: ${fmt("who", "not recorded")}\nBy environment: ${fmt("where", "not recorded")}`;
+}
+
+async function cmdClaim(args: Args): Promise<void> {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { session: { type: "string" }, who: { type: "string" } } });
+  const store = Store.open();
+  const bet = store.bet(need(positionals[0], "Usage: aikyu-bets claim <id> [--session <id>] [--who name]"));
+  const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID;
+  if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
+  if (bet.decided_at) throw new UserError(`${bet.id} is decided, so its effort is closed. Open a new bet for new work.`);
+  if (bet.origin === "retro") throw new UserError(`${bet.id} is a retro bet: it measures work that already shipped.`);
+  const r = await writeReceipt(store, bet, session, { who: values.who });
+  store.event("claim", bet.id, actor(store), { session, who: r.receipt.who, where: r.receipt.where, ...(r.moved ? { from: r.moved } : {}) });
+  const e = r.receipt.effort;
+  console.log(`This session (${session.slice(0, 8)}) now counts toward ${bet.id}${r.moved ? `, not ${r.moved}` : ""}: ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}.
+Its cost is kept in ${relative(process.cwd(), r.path)}. Commit that file with the work (the aikyu-bets plugin stages it for you on each commit), or the cost stays on this machine.${r.receipt.who ? "" : "\nWho ran it isn't known here. Set AIKYU_BETS_WHO in this environment, or pass --who."}`);
+}
+
+async function cmdCapture(args: Args): Promise<void> {
+  const { values } = parseArgs({ args, options: { session: { type: "string" }, transcript: { type: "string" }, stage: { type: "boolean" }, hook: { type: "boolean" }, json: { type: "boolean" } } });
+  if (values.hook) {
+    // From a hook: never fail, never print anything but the hook's answer.
+    try { await captureFromHook(!!values.stage); } catch { /* silent */ }
+    return;
+  }
+  const store = Store.open();
+  const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID;
+  if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
+  const r = await captureSession(store, session, values.transcript ?? null, !!values.stage);
+  if (values.json) { console.log(JSON.stringify(r ? { bet: r.receipt.bet, file: relative(store.root, r.path), changed: r.changed, staged: r.staged, receipt: r.receipt } : { bet: null }, null, 2)); return; }
+  if (!r) { console.log(`This session (${session.slice(0, 8)}) isn't counted toward any bet. Run \`aikyu-bets claim <id>\` if it should be.`); return; }
+  const e = r.receipt.effort;
+  console.log(`${relative(process.cwd(), r.path)}: ${r.receipt.bet}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
+}
+
+async function captureSession(store: Store, session: string, transcript: string | null, stage: boolean) {
+  const { calls } = await sessionCalls(transcriptsDir(store.config()), session, transcript);
+  const bet = betForSession(store, session, calls);
+  if (!bet) return null;
+  const r = await writeReceipt(store, bet, session, { transcript });
+  let staged = false;
+  if (stage) {
+    try { execFileSync("git", ["add", "--", relative(store.root, r.path)], { cwd: store.root, stdio: "ignore" }); staged = true; } catch { /* not a git repo, or .bets is ignored */ }
+  }
+  return { ...r, staged };
+}
+
+/** PreToolUse on a `git commit`: refresh this session's cost file and stage it, so it lands in the commit. */
+async function captureFromHook(stage: boolean): Promise<void> {
+  const input = JSON.parse(readFileSync(0, "utf8"));
+  const session = typeof input?.session_id === "string" ? input.session_id : null;
+  if (!session) return;
+  const store = Store.open(typeof input.cwd === "string" ? input.cwd : process.cwd());
+  const r = await captureSession(store, session, typeof input.transcript_path === "string" ? input.transcript_path : null, stage);
+  if (!r || !r.staged) return;
+  const e = r.receipt.effort;
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${r.receipt.bet} (${e ? usd(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
 }
 
 // ---------- history (backfill) ----------
@@ -191,12 +327,14 @@ function cmdInit(args: Args): void {
   const write = (name: string, content: string) => { if (!existsSync(join(store.dir, name))) writeFileSync(join(store.dir, name), content); };
   write("config.yaml", cfg);
   write("policy.yaml", readFileSync(join(PACKAGE_DIR, "templates", "policy.yaml"), "utf8"));
+  write(".gitattributes", GITATTRIBUTES);
   if (!existsSync(join(store.dir, "pricing.yaml"))) copyFileSync(join(PACKAGE_DIR, "templates", "pricing.example.yaml"), join(store.dir, "pricing.yaml"));
   store.event("init", null, owner);
   console.log(`Created ${relative(process.cwd(), store.dir) || ".bets"}/ in ${root}
   config.yaml   owner, adapter, idle gap
   policy.yaml   what must never be tested (edit this)
   pricing.yaml  model prices for cost; check them against the provider's current price page
+  .gitattributes  lets git merge events.jsonl when several people or sessions add to it
 
 Commit .bets/ with your code. Secrets never go in it.
 Next: open a bet before you build. In Claude Code, say "open a bet for <feature>".`);
@@ -326,6 +464,9 @@ async function cmdOpen(args: Args): Promise<void> {
   };
   validateBet(JSON.parse(JSON.stringify(bet)), `bet ${id}`);
   store.saveBet(bet);
+  const sessionNow = !retro ? process.env.CLAUDE_CODE_SESSION_ID : undefined;
+  const claim = sessionNow ? await writeReceipt(store, bet, sessionNow) : null;
+  const claimNote = claim ? `This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.` : "";
   store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, ...(demand ? { stage: "demand", budget_usd: budget } : {}), evidence: evidence ?? null, sharpened: !!values.sharpened, ...(retro ? { units: from!.units } : {}), policy_confirmations: pol.confirmations.map((c) => c.rule) });
   if (retro) {
     const t = totals(bet.effort.sessions);
@@ -345,11 +486,13 @@ At $${pl.control_cpa} per signup today, $${budget} catches a real lift of ${pl.d
 Pass --cpa next time, or run \`aikyu-bets budget --cpa <cost per signup> --bar ${threshold}\`, to see what this budget can catch.`}
 Tag every link with utm_campaign=bet-${id}. Put all the feature ad versions in one arm, and judge them together.
 When the ads go out: \`aikyu-bets live ${id}\`. When they finish: \`aikyu-bets demand ${id} --feature-signups N --feature-spend USD --control-signups N --control-spend USD\`.`);
+    if (claimNote) console.log(claimNote);
     return;
   }
   console.log(`Opened bet ${id} (review ${review}).${branches.length ? ` Branch ${branches.join(", ")} is linked.` : " No branch linked yet."}
 Prediction ${Math.round(p! * 100)}%. Win: ${metric} ${direction === "increase" ? ">=" : "<="} ${threshold}. Kill: ${killDir} ${killAt}.
 Guardrail: ${guardrail} ${limit !== undefined ? `stays ${bet.guardrail.direction === "decrease" ? "at or below" : "at or above"} ${limit}` : ""}${limit !== undefined && tolerance !== undefined ? " and " : ""}${tolerance !== undefined ? `moves no more than ${tolerance * 100}% the wrong way` : ""}.`);
+  if (claimNote) console.log(claimNote);
   if (bet.sensitive_areas.length) console.log(`Sensitive area(s): ${bet.sensitive_areas.join(", ")}. Take extra care with who sees this and what you measure.`);
   const alike = similarBets([title, hypothesis, why ?? ""].join(" "), store.bets()).filter((m) => m.bet.id !== id && m.bet.decision && m.bet.decision.value !== "keep").slice(0, 3);
   if (alike.length) console.log(`Looks like earlier bets: ${alike.map((m) => `${m.bet.id} (${m.bet.decision!.value}: "${m.bet.decision!.why}")`).join("; ")}. Worth asking what's different this time.`);
@@ -394,7 +537,7 @@ Kill rule:  ${bet.kill_rule}
 Guardrail:  ${g.name} (good direction: ${g.direction})${g.limit != null ? ` limit ${g.limit}` : ""}${g.tolerance != null ? ` tolerance ${g.tolerance * 100}%` : ""}
 Links:      branches ${bet.links.branches.join(", ") || "none"}${bet.links.sessions.length ? ` · sessions ${bet.links.sessions.length}` : ""}${bet.links.flag ? ` · flag ${bet.links.flag}` : ""}${bet.links.experiment ? ` · experiment ${bet.links.experiment}` : ""}${bet.links.follows ? ` · follows ${bet.links.follows}` : ""}
 
-${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
+${bet.demand ? demandLines(bet) + "\n" : ""}Agent effort: ${effortLine(t)}${byLines(bet.effort.sessions)}${bet.retro?.estimate ? `\nEstimated, older work with no transcripts: ${usd(bet.retro.estimate.cost_usd)} (range ${usd(bet.retro.estimate.low_usd)} to ${usd(bet.retro.estimate.high_usd)}). ${bet.retro.estimate.basis}` : ""}
 ${bet.evidence.length ? "\nEvidence:\n" + bet.evidence.map((e) => e.note !== undefined ? `  note (${e.fetched_at.slice(0, 10)}): ${e.note}` : `  ${e.metric} = ${e.value} (baseline ${e.baseline ?? "-"}, n=${e.n ?? "?"}, ${e.method}, ${e.source})`).join("\n") : "\nNo evidence yet."}
 ${bet.reviews.length ? `\nLatest review (${bet.reviews.at(-1)!.at.slice(0, 10)}): ${bet.reviews.at(-1)!.outcome}, recommends ${bet.reviews.at(-1)!.recommendation ?? "waiting"} · ${bet.reviews.at(-1)!.file}` : ""}${bet.decision ? `\nDecision: ${bet.decision.value} by ${bet.decision.by} on ${bet.decision.at.slice(0, 10)}: "${bet.decision.why}"${bet.decision.reasoning_held ? ` (reason held: ${bet.decision.reasoning_held})` : ""}` : ""}
 ${bet.stage === "demand" ? "Feature record: not needed (a demand test builds nothing)" : `Feature record: ${bet.feature_record ? `${bet.feature_record.file} (${bet.feature_record.updated_at.slice(0, 10)})` : `none yet (aikyu-bets doc ${bet.id})`}`}`);
@@ -418,19 +561,23 @@ async function cmdStatus(args: Args): Promise<void> {
   const store = Store.open();
   const branch = values.branch ?? currentBranch(process.cwd());
   const today = todayStr();
-  const bets = store.bets().filter((b) => !b.decision && branch && b.links.branches.includes(branch));
+  const session = process.env.CLAUDE_CODE_SESSION_ID;
+  const claimed = session ? store.receipts().get(session)?.bet : undefined;
+  const bets = store.bets().filter((b) => !b.decision && ((branch && b.links.branches.includes(branch)) || b.id === claimed));
   const dueBets = store.bets().filter((b) => due(b, today));
   const { calls } = await loadCalls(store);
   const rows: { bet: Bet; totals: EffortTotals }[] = [];
   for (const b of bets) rows.push({ bet: b, totals: await refreshEffort(store, b, calls) });
+  const loose = uncommittedReceipts(store);
   if (values.json) {
-    console.log(JSON.stringify({ branch, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today) })) }, null, 2));
+    console.log(JSON.stringify({ branch, session_bet: claimed ?? null, bets: rows.map((r) => ({ id: r.bet.id, status: r.bet.status, review_date: r.bet.review_date, effort: r.totals })), due: dueBets.map((b) => ({ id: b.id, review_date: b.review_date, overdue: overdue(b, today) })), uncommitted_cost_files: loose }, null, 2));
     return;
   }
-  if (!rows.length) console.log(`No open bet on branch ${branch ?? "(unknown)"}. Open one with \`aikyu-bets open\`, or link this branch with \`aikyu-bets link <id> --branch ${branch}\`.`);
+  if (!rows.length) console.log(`No open bet on branch ${branch ?? "(unknown)"}${session ? " or for this session" : ""}. Open one with \`aikyu-bets open\`, or ${session ? "count this session toward one with `aikyu-bets claim <id>`" : `link this branch with \`aikyu-bets link <id> --branch ${branch}\``}.`);
   for (const r of rows) console.log(`${r.bet.id} (${r.bet.status}, review ${r.bet.review_date}): ${effortLine(r.totals)}`);
   if (rows.length) console.log(`\n${EFFORT_CAVEAT}`);
   for (const b of dueBets) console.log(`Review ${overdue(b, today) ? "overdue" : "due"}: ${b.id} (review date ${b.review_date}). Run \`aikyu-bets review ${b.id}\`.`);
+  if (loose.length) console.log(UNCOMMITTED(loose.length));
 }
 
 function cmdLink(args: Args): void {
@@ -939,6 +1086,16 @@ async function cmdDoctor(): Promise<number> {
   if (store) {
     try { store.config(); store.policy(); ok("config.yaml and policy.yaml are valid"); } catch (e) { fail((e as Error).message); }
     try { const bets = store.bets(); ok(`${bets.length} bet file(s) valid`); } catch (e) { fail((e as Error).message); }
+    try {
+      const receipts = store.receipts();
+      const orphans = [...receipts.values()].filter((r) => !store!.hasBet(r.bet));
+      if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.map((r) => `${receiptFileName(r.session)} → ${r.bet}`).join(", ")}. Their cost isn't counted.`);
+      else if (receipts.size) ok(`${receipts.size} session cost file(s) valid`);
+      const loose = uncommittedReceipts(store);
+      if (loose.length) warn(UNCOMMITTED(loose.length));
+      const ga = join(store.dir, ".gitattributes");
+      if (!existsSync(ga) || !/events\.jsonl\s+merge=union/.test(readFileSync(ga, "utf8"))) warn("events.jsonl will conflict in git when two people or sessions add to it at once. Run `aikyu-bets init --force` to add .bets/.gitattributes (it only adds missing files).");
+    } catch (e) { fail((e as Error).message); }
     const secret = /(sk-ant-[\w-]{10,}|sk-[A-Za-z0-9]{20,}|phx_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|(api[_-]?key|token|secret)\s*[:=]\s*["']?[A-Za-z0-9_\-]{16,})/i;
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
     const leaks = walk(store.dir).filter((p) => secret.test(readFileSync(p, "utf8")));
@@ -971,7 +1128,7 @@ const HELP = `aikyu-bets ${VERSION}: treat every feature as a bet.
 Already shipped    history · open --retro
 Before you build   init · similar · open · brief · ai-predict
 Test demand first  budget · open --stage demand · demand
-While you build    status · link · spend
+While you build    status · claim · link · capture · spend
 When it ships      live · doc · context
 On review day      record · note · review · decide
 Over time          report · list · show · doctor
@@ -994,7 +1151,9 @@ Over time          report · list · show · doctor
                  Backfill a bet for a feature that already shipped, to review whether it earns its keep.
   aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction or why)
   aikyu-bets ai-predict <id> --p 0.4 --model M [--why "..."]   Seal an AI forecast, before going live
-  aikyu-bets status                              Bet on this branch and its effort so far
+  aikyu-bets status                              Bet on this branch or session, and its effort so far
+  aikyu-bets claim <id> [--session S] [--who name]   Count this Claude Code session toward a bet (any branch, any machine)
+  aikyu-bets capture [--session S] [--stage]     Save this session's cost to .bets/effort/ (the commit hook does this)
   aikyu-bets link <id> --branch B | --session S
   aikyu-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]
   aikyu-bets record <id> --metric M --value V --n N --method experiment|flag_comparison|before_after|manual
@@ -1024,6 +1183,8 @@ export async function main(argv: string[]): Promise<number> {
       case "brief": cmdBrief(rest); return 0;
       case "ai-predict": cmdAiPredict(rest); return 0;
       case "link": cmdLink(rest); return 0;
+      case "claim": await cmdClaim(rest); return 0;
+      case "capture": await cmdCapture(rest); return 0;
       case "live": await cmdLive(rest); return 0;
       case "record": cmdRecord(rest); return 0;
       case "note": cmdNote(rest); return 0;

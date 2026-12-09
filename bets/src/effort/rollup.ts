@@ -126,8 +126,10 @@ export function mergeSnapshot(stored: Record<string, SessionEffort>, fresh: Reco
     const prev = sessions[id];
     // Ties go to the fresh copy, so a pricing update is picked up.
     if (prev && s.calls < prev.calls) continue;
-    if (!prev || JSON.stringify(prev) !== JSON.stringify(s)) changed = true;
-    sessions[id] = s;
+    // A fresh copy from transcripts doesn't know who ran it; the session's cost file does.
+    const next = prev && prev.who !== undefined && s.who === undefined ? { ...s, who: prev.who, where: prev.where } : s;
+    if (!prev || JSON.stringify(prev) !== JSON.stringify(next)) changed = true;
+    sessions[id] = next;
   }
   return { sessions, changed };
 }

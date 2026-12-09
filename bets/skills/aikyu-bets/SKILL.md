@@ -1,6 +1,6 @@
 ---
 name: aikyu-bets
-description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist", "test demand", "will anyone want this", "test this feature with ads", "smoke test", "fake door".
+description: AIKyu Bets — treat every feature as a bet. Before building, record in about 60 seconds what you expect, the one metric that decides it, a guardrail, a kill line, a review date and your confidence; on the review date, read the result, compare it with the prediction and record a keep, iterate or kill decision; over time, show the builder's track record and what each kept feature cost in agent spend. Triggers on "start a bet", "open a bet", "I'm about to build", "track this feature", "review my bets", "did this feature work", "keep or kill", "what did this feature cost", "what has the agent cost me", "my product track record", "how calibrated am I", "backfill bets", "what did our past features cost", "which features should we kill", "audit what we shipped", "sharpen this bet", "pressure-test this feature idea", "is this worth building", "document this feature", "feature record", "have we tried this before", "why does this feature exist", "test demand", "will anyone want this", "test this feature with ads", "smoke test", "fake door", "count this session toward a bet", "who built this", "what did each of us spend".
 allowed-tools: Bash(aikyu-bets:*)
 ---
 
@@ -84,7 +84,8 @@ aikyu-bets open --title "..." --hypothesis "..." --why "<their words>" --evidenc
   --policy-ok consent,regulated-claims
 ```
 
-The current branch is linked automatically. Show the CLI's three-line summary.
+The current branch is linked automatically, and so is this Claude Code session, whatever its
+branch is called. Show the CLI's three-line summary.
 
 ### Sharpening a bigger bet (offer it; never force it)
 
@@ -178,7 +179,23 @@ If there's no `.bets/` yet, run `aikyu-bets init` first and tell them to edit `p
 
 ## While building
 
-Mostly nothing to do. `aikyu-bets status` shows effort so far on this branch if they ask.
+Mostly nothing to do. `aikyu-bets status` shows effort so far on this branch or session if they ask.
+
+**Building in another session, on another machine, in the cloud, or as someone else.** Each
+session's agent cost is kept in its own file, `.bets/effort/<session-id>.json`, committed with the
+work, so cost from every session and person adds up in one place. A session counts toward a bet
+when it opened the bet, was claimed for it, or works on the bet's linked branch. Cloud sessions
+work on branches named for the session, so:
+
+- When this session starts building something an open bet covers, run `aikyu-bets claim <id>`
+  once, early. If you can't tell which bet, ask once: "Which bet is this session for?"
+  (`aikyu-bets list --status open` shows them). If it's for none, leave it alone.
+- The plugin's hook refreshes and stages the session's cost file on each `git commit`. It's meant
+  to be committed: leave it in. Without the hook, run `aikyu-bets capture --stage` before you
+  commit.
+- If `claim` says who ran it isn't known (cloud sessions commit as a bot), tell the user once that
+  setting `AIKYU_BETS_WHO` to their name in the environment's variables shows them by name.
+- If `status` says cost files aren't committed, commit them with the next change.
 
 **Changing an existing feature.** The plugin's hook adds a short note before you edit a file a
 feature record lists: what the feature is for, what it's judged on, what must not get worse and
@@ -289,7 +306,8 @@ look, each with an honest cost, and retro bets for the ones the person picks.
 
 ## At session start
 
-If a hook says a review is due, mention it once in a sentence and offer to run it. A feature
+If a hook says a review is due, mention it once in a sentence and offer to run it. If a hook says
+`aikyu-bets` isn't on PATH, run it the way the hook says. A feature
 record note before an edit is for you, not for them: act on it as "Changing an existing feature"
 says. If the current
 branch has an open bet and nothing is due, say nothing.

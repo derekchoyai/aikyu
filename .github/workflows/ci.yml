@@ -126,6 +126,11 @@ jobs:
       # transcript fixtures) and the CLI end-to-end loop in a temp repo. No network.
       - run: npm test
         working-directory: bets
+      # The plugin runs cli/aikyu-bets.mjs, built from src/ by `npm run build`. It must be committed
+      # up to date, or cloud sessions run old code.
+      - name: Bundled CLI matches the source
+        run: git diff --exit-code -- cli/
+        working-directory: bets
 
   schemas:
     name: Spec — JSON schemas are valid

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the plugin's bundled CLI. The session-start hook puts this folder on PATH in sessions where
+# aikyu-bets isn't installed (cloud sessions), so `aikyu-bets ...` works there too.
+exec node "$(dirname "$0")/aikyu-bets.mjs" "$@"

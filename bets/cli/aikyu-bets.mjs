@@ -9329,6 +9329,7 @@ function quantile2(sorted, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 var r22 = (x) => Math.round(x * 100) / 100;
+var r4 = (x) => Number(x.toFixed(4));
 function effortOf(calls, method, pricing, idle, keySuffix) {
   if (!calls.length) return { method: "none", sessions: {}, calls: 0, cost_usd: 0, unpriced_models: [], active_minutes: 0, first: null, last: null };
   const per = sessionEfforts(calls, pricing, idle);
@@ -9358,6 +9359,21 @@ function buildHistory(commits, calls, opts) {
     if (c.branch === null || NEVER_AUTO_BRANCHES.has(c.branch) || c.branch === opts.ref) continue;
     byBranch.set(c.branch, [...byBranch.get(c.branch) ?? [], c]);
   }
+  const split = /* @__PURE__ */ new Map();
+  for (const [branch, shas] of opts.fastForwarded ?? []) {
+    const own = firstParent.filter((g) => shas.has(g.sha));
+    const cs = byBranch.get(branch) ?? [];
+    if (!own.length || !cs.length) continue;
+    let start = -Infinity;
+    for (const g of own) {
+      const end = Date.parse(g.date);
+      split.set(g.sha, cs.filter((c) => c.ts > start && c.ts <= end));
+      start = end;
+    }
+    const tail = cs.filter((c) => c.ts > start);
+    if (tail.length) byBranch.set(branch, tail);
+    else byBranch.delete(branch);
+  }
   const units = [];
   const claimed = /* @__PURE__ */ new Set();
   for (const g of firstParent) {
@@ -9368,7 +9384,7 @@ function buildHistory(commits, calls, opts) {
     const sha7 = g.sha.slice(0, 7);
     const id = branch && !claimed.has(branch) ? `branch:${branch}` : `commit:${sha7}`;
     if (branch) claimed.add(branch);
-    const branchCalls = branch ? byBranch.get(branch) ?? [] : [];
+    const branchCalls = [...branch ? byBranch.get(branch) ?? [] : [], ...split.get(g.sha) ?? []];
     const betweenCalls = between.get(g.sha) ?? [];
     const method = branchCalls.length && betweenCalls.length ? "branch+between_commits" : branchCalls.length ? "branch" : betweenCalls.length ? "between_commits" : "none";
     units.push({
@@ -9435,7 +9451,7 @@ function buildHistory(commits, calls, opts) {
     since: opts.since,
     transcripts_from: transcriptsFrom,
     units,
-    rate: rate && { usd_per_line: r22(rate.usd_per_line * 100) / 100, low: r22(rate.low * 100) / 100, high: r22(rate.high * 100) / 100, basis_units: rate.basis_units },
+    rate: rate && { usd_per_line: r4(rate.usd_per_line), low: r4(rate.low), high: r4(rate.high), basis_units: rate.basis_units },
     totals: {
       units: units.length,
       measured: measured.length,
@@ -9725,12 +9741,13 @@ async function loadHistory(store, opts) {
   const calls = (await loadCalls(store)).calls.filter((c) => isUnder(c.cwd, paths) && (!opts.since || c.ts >= Date.parse(opts.since)));
   const betBranches = /* @__PURE__ */ new Map();
   for (const b of store?.bets() ?? []) for (const br of b.links.branches) betBranches.set(br, [...betBranches.get(br) ?? [], b.id]);
-  const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches });
   const git = (args) => execFileSync3("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-  for (const u of h.units) {
-    if (u.shipped_at || !u.branch) continue;
+  const fastForwarded = /* @__PURE__ */ new Map();
+  const firstCall = /* @__PURE__ */ new Map();
+  for (const c of calls) if (c.branch && !NEVER_AUTO_BRANCHES.has(c.branch) && c.branch !== ref) firstCall.set(c.branch, Math.min(firstCall.get(c.branch) ?? Infinity, c.ts));
+  for (const [branch, first] of firstCall) {
     try {
-      const tip = [u.branch, `origin/${u.branch}`].find((r) => {
+      const tip = [branch, `origin/${branch}`].find((r) => {
         try {
           git(["rev-parse", "--verify", "-q", `${r}^{commit}`]);
           return true;
@@ -9738,16 +9755,16 @@ async function loadHistory(store, opts) {
           return false;
         }
       });
-      if (tip && u.effort.first) {
-        git(["merge-base", "--is-ancestor", tip, ref]);
-        const at = git(["log", "-1", "--format=%cI", tip]);
-        if (Date.parse(at) >= Date.parse(u.effort.first)) {
-          u.shipped_at = new Date(at).toISOString().slice(0, 10);
-          continue;
-        }
-      }
+      if (!tip) continue;
+      git(["merge-base", "--is-ancestor", tip, ref]);
+      const own = git(["rev-list", `--since=${new Date(first).toISOString()}`, tip]).split("\n").filter(Boolean);
+      if (own.length) fastForwarded.set(branch, new Set(own));
     } catch {
     }
+  }
+  const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches, fastForwarded });
+  for (const u of h.units) {
+    if (u.shipped_at || !u.branch || fastForwarded.has(u.branch)) continue;
     try {
       const stat = execFileSync3("git", ["diff", "--shortstat", `${ref}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
       const n = [...stat.matchAll(/(\d+) (?:insertions?|deletions?)/g)].reduce((t, m) => t + Number(m[1]), 0);

@@ -105,6 +105,7 @@ function quantile(sorted: number[], q: number): number {
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
+const r4 = (x: number) => Number(x.toFixed(4));
 
 function effortOf(calls: ApiCall[], method: UnitEffort["method"], pricing: Pricing, idle: number, keySuffix: string): UnitEffort {
   if (!calls.length) return { method: "none", sessions: {}, calls: 0, cost_usd: 0, unpriced_models: [], active_minutes: 0, first: null, last: null };
@@ -118,7 +119,11 @@ function effortOf(calls: ApiCall[], method: UnitEffort["method"], pricing: Prici
 export function buildHistory(
   commits: GitCommit[],
   calls: ApiCall[],
-  opts: { ref: string; since: string | null; pricing: Pricing; idleGapMinutes: number; betBranches: Map<string, string[]> },
+  opts: {
+    ref: string; since: string | null; pricing: Pricing; idleGapMinutes: number; betBranches: Map<string, string[]>;
+    /** Branches fast-forwarded into ref, with the commits they brought: their agent work is split across those commits. */
+    fastForwarded?: Map<string, Set<string>>;
+  },
 ): History {
   const caveats: string[] = [];
   const firstParent = [...commits].sort((a, b) => a.date.localeCompare(b.date));
@@ -142,6 +147,24 @@ export function buildHistory(
     byBranch.set(c.branch, [...(byBranch.get(c.branch) ?? []), c]);
   }
 
+  // A fast-forwarded branch has no merge commit: its own commits sit on ref's first-parent line.
+  // Each commit gets the branch's calls since the previous one; calls after the last stay with
+  // the branch, as work not shipped yet.
+  const split = new Map<string, ApiCall[]>();
+  for (const [branch, shas] of opts.fastForwarded ?? []) {
+    const own = firstParent.filter((g) => shas.has(g.sha));
+    const cs = byBranch.get(branch) ?? [];
+    if (!own.length || !cs.length) continue;
+    let start = -Infinity;
+    for (const g of own) {
+      const end = Date.parse(g.date);
+      split.set(g.sha, cs.filter((c) => c.ts > start && c.ts <= end));
+      start = end;
+    }
+    const tail = cs.filter((c) => c.ts > start);
+    if (tail.length) byBranch.set(branch, tail); else byBranch.delete(branch);
+  }
+
   const units: HistoryUnit[] = [];
   const claimed = new Set<string>();
   for (const g of firstParent) {
@@ -152,7 +175,7 @@ export function buildHistory(
     const sha7 = g.sha.slice(0, 7);
     const id = branch && !claimed.has(branch) ? `branch:${branch}` : `commit:${sha7}`;
     if (branch) claimed.add(branch);
-    const branchCalls = branch ? byBranch.get(branch) ?? [] : [];
+    const branchCalls = [...(branch ? byBranch.get(branch) ?? [] : []), ...(split.get(g.sha) ?? [])];
     const betweenCalls = between.get(g.sha) ?? [];
     const method: UnitEffort["method"] = branchCalls.length && betweenCalls.length ? "branch+between_commits" : branchCalls.length ? "branch" : betweenCalls.length ? "between_commits" : "none";
     units.push({
@@ -204,7 +227,7 @@ export function buildHistory(
   const measured = units.filter((u) => u.effort.calls > 0);
   const estimated = units.filter((u) => u.estimate);
   return {
-    ref: opts.ref, since: opts.since, transcripts_from: transcriptsFrom, units, rate: rate && { usd_per_line: r2(rate.usd_per_line * 100) / 100, low: r2(rate.low * 100) / 100, high: r2(rate.high * 100) / 100, basis_units: rate.basis_units },
+    ref: opts.ref, since: opts.since, transcripts_from: transcriptsFrom, units, rate: rate && { usd_per_line: r4(rate.usd_per_line), low: r4(rate.low), high: r4(rate.high), basis_units: rate.basis_units },
     totals: {
       units: units.length, measured: measured.length, estimated: estimated.length, unknown: units.length - measured.length - estimated.length,
       measured_usd: r2(measured.reduce((s, u) => s + u.effort.cost_usd, 0)),

@@ -246,22 +246,26 @@ async function loadHistory(store: Store | null, opts: { since: string | null; re
   const calls = (await loadCalls(store)).calls.filter((c) => isUnder(c.cwd, paths) && (!opts.since || c.ts >= Date.parse(opts.since)));
   const betBranches = new Map<string, string[]>();
   for (const b of store?.bets() ?? []) for (const br of b.links.branches) betBranches.set(br, [...(betBranches.get(br) ?? []), b.id]);
-  const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches });
-  // Branches with no merge commit that still exist here (locally or as origin/<branch>).
+  // Branches fast-forwarded into the default branch, as cloud sessions' branches often are: no merge
+  // commit names them, but their tip is on it. Their own commits are the ones made after the
+  // branch's agent work began, so a branch that never committed anything isn't taken for shipped work.
   const git = (args: string[]) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-  for (const u of h.units) {
-    if (u.shipped_at || !u.branch) continue;
-    // Fast-forwarded into the default branch (as cloud sessions' branches often are): the tip is on
-    // it. Counts as shipped only if the tip was committed after the branch's agent work began, so a
-    // branch that never committed anything isn't taken for shipped work.
+  const fastForwarded = new Map<string, Set<string>>();
+  const firstCall = new Map<string, number>();
+  for (const c of calls) if (c.branch && !NEVER_AUTO_BRANCHES.has(c.branch) && c.branch !== ref) firstCall.set(c.branch, Math.min(firstCall.get(c.branch) ?? Infinity, c.ts));
+  for (const [branch, first] of firstCall) {
     try {
-      const tip = [u.branch, `origin/${u.branch}`].find((r) => { try { git(["rev-parse", "--verify", "-q", `${r}^{commit}`]); return true; } catch { return false; } });
-      if (tip && u.effort.first) {
-        git(["merge-base", "--is-ancestor", tip, ref]);
-        const at = git(["log", "-1", "--format=%cI", tip]);
-        if (Date.parse(at) >= Date.parse(u.effort.first)) { u.shipped_at = new Date(at).toISOString().slice(0, 10); continue; }
-      }
+      const tip = [branch, `origin/${branch}`].find((r) => { try { git(["rev-parse", "--verify", "-q", `${r}^{commit}`]); return true; } catch { return false; } });
+      if (!tip) continue;
+      git(["merge-base", "--is-ancestor", tip, ref]);
+      const own = git(["rev-list", `--since=${new Date(first).toISOString()}`, tip]).split("\n").filter(Boolean);
+      if (own.length) fastForwarded.set(branch, new Set(own));
     } catch { /* not on the default branch */ }
+  }
+  const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches, fastForwarded });
+  // Unmerged branches that still exist here: size them against the default branch.
+  for (const u of h.units) {
+    if (u.shipped_at || !u.branch || fastForwarded.has(u.branch)) continue;
     try {
       const stat = execFileSync("git", ["diff", "--shortstat", `${ref}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
       const n = [...stat.matchAll(/(\d+) (?:insertions?|deletions?)/g)].reduce((t, m) => t + Number(m[1]), 0);

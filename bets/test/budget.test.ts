@@ -104,34 +104,47 @@ test("through the CLI: anchor, budget at open, tracked, in the memo and the repo
   assert.match(open("orders", []), /No agent budget\. Next time, `aikyu-bets anchor/);
 });
 
-test("a branch fast-forwarded into main counts as shipped work, so anchor sees its cost", () => {
+test("a branch fast-forwarded into main: its cost is split across its own commits, and anchor sees each", () => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), "bets-ff-")));
   const tx = mkdtempSync(join(tmpdir(), "bets-ff-tx-"));
   mkdirSync(join(tx, "-p"));
-  writeFileSync(join(tx, "-p", "s.jsonl"), Array.from({ length: 3 }, (_, i) => JSON.stringify({
-    type: "assistant", sessionId: "s", cwd: repo, gitBranch: "claude/build-x", timestamp: `2026-12-02T10:0${i}:00.000Z`,
+  // One session, one branch, three features' worth of work: 3 calls, commit, 2 calls, commit, 1 call not committed.
+  // Plus one call on claude/idle, a branch that never committed anything.
+  const at = [["10:00", "claude/build-x"], ["10:01", "claude/build-x"], ["10:02", "claude/build-x"], ["12:00", "claude/build-x"], ["12:01", "claude/build-x"], ["14:00", "claude/build-x"], ["15:00", "claude/idle"]];
+  writeFileSync(join(tx, "-p", "s.jsonl"), at.map(([t, branch], i) => JSON.stringify({
+    type: "assistant", sessionId: "s", cwd: repo, gitBranch: branch, timestamp: `2026-12-02T${t}:00.000Z`,
     message: { id: `m${i}`, model: "model-a", usage: { input_tokens: 100_000, output_tokens: 10_000 } },
   })).join("\n") + "\n");
-  const git = (args: string[], when: string) => execFileSync("git", args, { cwd: repo, env: { ...BASE_ENV, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+  const git = (args: string[], when: string) => execFileSync("git", args, { cwd: repo, env: { ...BASE_ENV, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } }).toString();
   git(["init", "-q", "-b", "main"], "2026-12-01T09:00:00Z");
   writeFileSync(join(repo, "a.txt"), "a\n");
   git(["add", "."], "2026-12-01T09:00:00Z");
   git(["commit", "-q", "-m", "start"], "2026-12-01T09:00:00Z");
-  // A branch that never committed anything after its work began is not shipped work.
   git(["branch", "claude/idle"], "2026-12-01T09:00:00Z");
   git(["checkout", "-q", "-b", "claude/build-x"], "2026-12-02T09:00:00Z");
   writeFileSync(join(repo, "x.txt"), "x\n");
   git(["add", "."], "2026-12-02T11:00:00Z");
   git(["commit", "-q", "-m", "build x"], "2026-12-02T11:00:00Z");
-  git(["checkout", "-q", "main"], "2026-12-02T11:00:00Z");
-  git(["merge", "-q", "--ff-only", "claude/build-x"], "2026-12-02T11:00:00Z");
+  writeFileSync(join(repo, "y.txt"), "y\n");
+  git(["add", "."], "2026-12-02T13:00:00Z");
+  git(["commit", "-q", "-m", "build y"], "2026-12-02T13:00:00Z");
+  git(["checkout", "-q", "main"], "2026-12-02T13:00:00Z");
+  git(["merge", "-q", "--ff-only", "claude/build-x"], "2026-12-02T13:00:00Z");
   const ffHome = mkdtempSync(join(tmpdir(), "bets-ff-home-"));
   writeFileSync(join(ffHome, "bets-pricing.yaml"), readFileSync(join(FIX, "pricing.test.yaml")));
   const env = { ...BASE_ENV, AIKYU_HOME: ffHome, AIKYU_BETS_TODAY: "2026-12-05", AIKYU_BETS_TRANSCRIPTS: tx, AIKYU_BETS_NO_CACHE: "1" };
   const run = (args: string[]) => spawnSync(process.execPath, [join(PKG, "dist", "cli.js"), ...args], { cwd: repo, encoding: "utf8", env }).stdout;
-  const units = JSON.parse(run(["history", "--json"])).units;
-  assert.equal(units.find((u: { id: string }) => u.id === "branch:claude/build-x").shipped_at, "2026-12-02");
-  assert.match(run(["anchor", "x"]), /Shipped work, last 180 days: 1 piece\(s\), \$0\.60/);
+  type U = { id: string; title: string; shipped_at: string | null; effort: { cost_usd: number; calls: number } };
+  const units: U[] = JSON.parse(run(["history", "--json"])).units;
+  const by = (title: string) => units.find((u) => u.title === title)!;
+  assert.deepEqual([by("build x").shipped_at, by("build x").effort.cost_usd], ["2026-12-02", 0.6]);
+  assert.deepEqual([by("build y").shipped_at, by("build y").effort.cost_usd], ["2026-12-02", 0.4]);
+  // Work after the last commit hasn't shipped; it stays with the branch.
+  assert.deepEqual([by("claude/build-x").shipped_at, by("claude/build-x").effort.cost_usd], [null, 0.2]);
+  // A branch whose tip is on main but that never committed after its work began isn't shipped.
+  assert.equal(by("claude/idle").shipped_at, null);
+  assert.equal(units.reduce((t, u) => t + u.effort.calls, 0), 7, "every call counted once");
+  assert.match(run(["anchor", "x"]), /Shipped work, last 180 days: 2 piece\(s\), median \$0\.50, middle half \$0\.45 to \$0\.55, range \$0\.40 to \$0\.60/);
   // With no sessions to read, the published per-day figure stands in, labelled as someone else's.
   const none = spawnSync(process.execPath, [join(PKG, "dist", "cli.js"), "anchor", "x", "--work-days", "2", "--json"], { cwd: repo, encoding: "utf8", env: { ...env, AIKYU_BETS_TRANSCRIPTS: join(tx, "none") } }).stdout;
   const j = JSON.parse(none);

@@ -327,7 +327,9 @@ commit:1a2b3c4         2026-04-11  Initial app                               549
 
 - **Measured.** A merged branch counts the sessions on that branch. A squash merge or work done
   straight on `main` counts the calls made on the default branch in the 72 hours before that
-  commit, since the previous one.
+  commit, since the previous one. A branch that was fast-forwarded onto `main` (common for
+  cloud sessions) is split at its own commits: each commit counts the branch's calls since the
+  commit before it, and calls after its last commit stay on a "not merged" branch row.
 - **Estimated (`~`).** This covers older work whose transcripts are gone: lines changed × *your
   own* cost per changed line in this repo. The rate is the median over at least five measured
   units, and the range covers the middle half. Only commits with an AI co-author trailer get an
@@ -513,9 +515,9 @@ Calls in sessions you link by hand always count.
 
 - *Agent budget.* `anchor` shows the median, middle half (25th to 75th percentile) and range of
   the measured cost of decided bets and of work shipped on the default branch, counting only
-  work with a cost above zero. A branch counts as shipped when a merge commit brought it in, or
-  when its tip is on the default branch and was committed after its agent work began
-  (fast-forwarded). Your rate = cost of your calls in the last 30 days (this repo's, else all
+  work with a cost above zero. A merged branch counts as one shipped piece. A fast-forwarded
+  branch (its commits sit on the default branch with no merge commit) counts as one piece per
+  commit. Your rate = cost of your calls in the last 30 days (this repo's, else all
   your projects') ÷ active days (UTC days with any call), and ÷ active hours (time between calls,
   gaps up to the idle gap). `--work-days N` multiplies N by the rate per active day. Budget
   used = spend ÷ budget. The report's figure is the median of that ratio

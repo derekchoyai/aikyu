@@ -19,7 +19,7 @@ import { RECORD_RULES, RECORD_SECTIONS, checkRecord, templateRecord, type Record
 import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./record/lookup.js";
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, sessionCalls, type ApiCall } from "./effort/claude-code.js";
-import { effortBy, receiptFileName, type Receipt } from "./effort/receipts.js";
+import { currentBet, effortBy, inSegments, receiptFileName, segments, type Receipt } from "./effort/receipts.js";
 import { PUBLISHED_RATE, budgetLine, budgetUsed, rateOf, spread, spreadLine, type Rate, type Spread } from "./effort/budget.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
 import { addDays, evaluate, recommend } from "./review/evaluate.js";
@@ -88,10 +88,13 @@ async function loadCalls(store: Store | null): Promise<{ calls: ApiCall[]; dir: 
 async function refreshEffort(store: Store, bet: Bet, calls?: ApiCall[]): Promise<EffortTotals> {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const all = calls ?? (await loadCalls(store)).calls;
-  const mine = attribute(all, bet, store.repoPaths(), Date.parse(nowIso()));
-  const fresh = sessionEfforts(mine, pricing, store.config().idle_gap_minutes);
   const receipts = store.receipts();
-  for (const id of Object.keys(fresh)) if (receipts.has(id) && receipts.get(id)!.bet !== bet.id) delete fresh[id];
+  // A session with a cost file counts only inside its claims of this bet; the rest by branch and link.
+  const mine = [
+    ...attribute(all.filter((c) => !receipts.has(c.session)), bet, store.repoPaths(), Date.parse(nowIso())),
+    ...all.filter((c) => { const r = receipts.get(c.session); return !!r && claimedCall(r, bet, c); }),
+  ];
+  const fresh = sessionEfforts(mine, pricing, store.config().idle_gap_minutes);
   const { sessions, changed } = mergeSnapshot(bet.effort.sessions, fresh);
   if (changed) {
     bet.effort = { updated_at: nowIso(), sessions };
@@ -123,11 +126,17 @@ function whoAmI(): string | null {
   return null;
 }
 
-/** Which bet a session counts toward when nobody said: its cost file, a session link, or its one linked branch. */
+/** Whether a call counts toward a bet under a cost file: inside one of its claims and the bet's window. */
+function claimedCall(r: Receipt, bet: Bet, c: ApiCall, segs = segments(r, bet.id)): boolean {
+  const to = bet.decided_at ? Date.parse(bet.decided_at) : Infinity;
+  return c.session === r.session && c.ts >= Date.parse(bet.effort_from) && c.ts <= to && inSegments(segs, c.ts);
+}
+
+/** Which bet a session counts toward when nobody said: its cost file's latest claim, a session link, or its one linked branch. */
 function betForSession(store: Store, session: string, calls: ApiCall[]): Bet | null {
   const bets = store.bets();
   const r = store.receipts().get(session);
-  if (r) return bets.find((b) => b.id === r.bet) ?? null;
+  if (r) return bets.find((b) => b.id === currentBet(r)) ?? null;
   const linked = bets.filter((b) => b.links.sessions.includes(session));
   if (linked.length === 1) return linked[0]!;
   const branch = [...calls].reverse().find((c) => c.branch)?.branch ?? null;
@@ -136,27 +145,45 @@ function betForSession(store: Store, session: string, calls: ApiCall[]): Bet | n
   return onBranch.length === 1 ? onBranch[0]! : null;
 }
 
-/** Measure one session from its transcript and write its cost file for a bet. */
-async function writeReceipt(store: Store, bet: Bet, session: string, opts: { transcript?: string | null; who?: string } = {}) {
+/**
+ * Measure one session from its transcript and write its cost file. With `claim`, the session counts
+ * toward the bet from now on (from the bet's start, if this is the session's first claim); earlier
+ * calls stay with the bet they were claimed for. Every claimed bet's share is re-measured.
+ */
+async function writeReceipt(store: Store, bet: Bet, session: string, opts: { transcript?: string | null; who?: string; claim?: boolean } = {}) {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const { calls, found } = await sessionCalls(transcriptsDir(store.config()), session, opts.transcript);
-  const from = Date.parse(bet.effort_from);
-  const to = bet.decided_at ? Date.parse(bet.decided_at) : Infinity;
-  const mine = calls.filter((c) => c.ts >= from && c.ts <= to);
-  let effort = sessionEfforts(mine, pricing, store.config().idle_gap_minutes)[session] ?? null;
   const prev = store.receipts().get(session);
-  // A transcript only grows; a smaller or missing one means this isn't the machine the session ran on.
-  if (prev?.effort && prev.bet === bet.id && (!effort || prev.effort.calls > effort.calls)) effort = prev.effort;
+  const was = prev ? currentBet(prev) : null;
+  const claimList = prev ? [...prev.claims] : [{ bet: bet.id, from: bet.effort_from }];
+  if (prev && was !== bet.id) {
+    if (!opts.claim) throw new Error(`session ${session} counts toward ${was}, not ${bet.id}`);
+    claimList.push({ bet: bet.id, from: nowIso() });
+  }
+  const draft = { session, claims: claimList } as Receipt;
+  const effort: Record<string, import("./model/types.js").SessionEffort | null> = {};
+  for (const id of new Set(claimList.map((c) => c.bet))) {
+    const old = prev?.effort[id] ?? null;
+    // A bet that no longer exists keeps what was recorded; doctor reports it.
+    if (!store.hasBet(id)) { effort[id] = old; continue; }
+    const b = id === bet.id ? bet : store.bet(id);
+    const segs = segments(draft, id);
+    let e = sessionEfforts(calls.filter((c) => claimedCall(draft, b, c, segs)), pricing, store.config().idle_gap_minutes)[session] ?? null;
+    // A transcript only grows; a smaller or missing one means this isn't the machine the session ran on.
+    if (old && (!e || old.calls > e.calls)) e = old;
+    effort[id] = e;
+  }
   const receipt: Receipt = {
-    version: 1, session, bet: bet.id,
+    version: 2, session,
     who: opts.who ?? prev?.who ?? whoAmI(),
     where: prev?.where ?? whereAmI(),
     branch: [...calls].reverse().find((c) => c.branch)?.branch ?? prev?.branch ?? null,
     updated_at: nowIso(),
+    claims: claimList,
     effort,
   };
   const saved = store.saveReceipt(receipt);
-  return { receipt, found, moved: prev && prev.bet !== bet.id ? prev.bet : null, ...saved };
+  return { receipt, found, moved: was && was !== bet.id ? was : null, ...saved };
 }
 
 /** Cost files in .bets/effort/ that git doesn't have yet. Empty if git can't tell. */
@@ -185,10 +212,11 @@ async function cmdClaim(args: Args): Promise<void> {
   if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
   if (bet.decided_at) throw new UserError(`${bet.id} is decided, so its effort is closed. Open a new bet for new work.`);
   if (bet.origin === "retro") throw new UserError(`${bet.id} is a retro bet: it measures work that already shipped.`);
-  const r = await writeReceipt(store, bet, session, { who: values.who });
+  const r = await writeReceipt(store, bet, session, { who: values.who, claim: true });
   store.event("claim", bet.id, actor(store), { session, who: r.receipt.who, where: r.receipt.where, ...(r.moved ? { from: r.moved } : {}) });
-  const e = r.receipt.effort;
-  console.log(`This session (${session.slice(0, 8)}) now counts toward ${bet.id}${r.moved ? `, not ${r.moved}` : ""}: ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}.
+  const e = r.receipt.effort[bet.id];
+  const before = r.moved ? r.receipt.effort[r.moved] : null;
+  console.log(`This session (${session.slice(0, 8)}) now counts toward ${bet.id}${r.moved ? ` from now on. Its earlier work stays with ${r.moved}${before ? ` (${usd(before.cost_usd)})` : ""}` : `: ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}`}.
 Its cost is kept in ${relative(process.cwd(), r.path)}. Commit that file with the work (the aikyu-bets plugin stages it for you on each commit), or the cost stays on this machine.${r.receipt.who ? "" : "\nWho ran it isn't known here. Set AIKYU_BETS_WHO in this environment, or pass --who."}`);
 }
 
@@ -203,10 +231,10 @@ async function cmdCapture(args: Args): Promise<void> {
   const session = values.session ?? process.env.CLAUDE_CODE_SESSION_ID;
   if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
   const r = await captureSession(store, session, values.transcript ?? null, !!values.stage);
-  if (values.json) { console.log(JSON.stringify(r ? { bet: r.receipt.bet, file: relative(store.root, r.path), changed: r.changed, staged: r.staged, receipt: r.receipt } : { bet: null }, null, 2)); return; }
+  if (values.json) { console.log(JSON.stringify(r ? { bet: currentBet(r.receipt), file: relative(store.root, r.path), changed: r.changed, staged: r.staged, receipt: r.receipt } : { bet: null }, null, 2)); return; }
   if (!r) { console.log(`This session (${session.slice(0, 8)}) isn't counted toward any bet. Run \`aikyu-bets claim <id>\` if it should be.`); return; }
-  const e = r.receipt.effort;
-  console.log(`${relative(process.cwd(), r.path)}: ${r.receipt.bet}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
+  const e = r.receipt.effort[currentBet(r.receipt)];
+  console.log(`${relative(process.cwd(), r.path)}: ${currentBet(r.receipt)}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
 }
 
 async function captureSession(store: Store, session: string, transcript: string | null, stage: boolean) {
@@ -229,8 +257,8 @@ async function captureFromHook(stage: boolean): Promise<void> {
   const store = Store.open(typeof input.cwd === "string" ? input.cwd : process.cwd());
   const r = await captureSession(store, session, typeof input.transcript_path === "string" ? input.transcript_path : null, stage);
   if (!r || !r.staged) return;
-  const e = r.receipt.effort;
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${r.receipt.bet} (${e ? usd(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
+  const e = r.receipt.effort[currentBet(r.receipt)];
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${currentBet(r.receipt)} (${e ? usd(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
 }
 
 // ---------- history (backfill) ----------
@@ -487,9 +515,9 @@ async function cmdOpen(args: Args): Promise<void> {
   validateBet(JSON.parse(JSON.stringify(bet)), `bet ${id}`);
   store.saveBet(bet);
   const sessionNow = !retro ? process.env.CLAUDE_CODE_SESSION_ID : undefined;
-  const claim = sessionNow ? await writeReceipt(store, bet, sessionNow) : null;
+  const claim = sessionNow ? await writeReceipt(store, bet, sessionNow, { claim: true }) : null;
   const claimNote = [
-    ...(claim ? [`This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.`] : []),
+    ...(claim ? [`This session counts toward it${claim.moved ? ` from now on; its earlier work stays with ${claim.moved}` : ""}. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.`] : []),
     ...(retro ? [] : [agentBudget !== null
       ? `Agent budget: $${agentBudget.toFixed(2)}. \`show\` and \`status\` track spend against it; past 2× it, they say stop and decide.`
       : `No agent budget. Next time, \`aikyu-bets anchor "<idea>"\` shows what past work cost, then pass --agent-budget USD.`]),
@@ -589,7 +617,8 @@ async function cmdStatus(args: Args): Promise<void> {
   const branch = values.branch ?? currentBranch(process.cwd());
   const today = todayStr();
   const session = process.env.CLAUDE_CODE_SESSION_ID;
-  const claimed = session ? store.receipts().get(session)?.bet : undefined;
+  const own = session ? store.receipts().get(session) : undefined;
+  const claimed = own ? currentBet(own) : undefined;
   const bets = store.bets().filter((b) => !b.decision && ((branch && b.links.branches.includes(branch)) || b.id === claimed));
   const dueBets = store.bets().filter((b) => due(b, today));
   const { calls } = await loadCalls(store);
@@ -1170,8 +1199,8 @@ async function cmdDoctor(): Promise<number> {
     try { const bets = store.bets(); ok(`${bets.length} bet file(s) valid`); } catch (e) { fail((e as Error).message); }
     try {
       const receipts = store.receipts();
-      const orphans = [...receipts.values()].filter((r) => !store!.hasBet(r.bet));
-      if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.map((r) => `${receiptFileName(r.session)} → ${r.bet}`).join(", ")}. Their cost isn't counted.`);
+      const orphans = [...receipts.values()].flatMap((r) => [...new Set(r.claims.map((c) => c.bet))].filter((id) => !store!.hasBet(id)).map((id) => `${receiptFileName(r.session)} → ${id}`));
+      if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.join(", ")}. That cost isn't counted.`);
       else if (receipts.size) ok(`${receipts.size} session cost file(s) valid`);
       const loose = uncommittedReceipts(store);
       if (loose.length) warn(UNCOMMITTED(loose.length));
@@ -1235,7 +1264,7 @@ Over time          report · list · show · doctor
   aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction or why)
   aikyu-bets ai-predict <id> --p 0.4 --model M [--why "..."]   Seal an AI forecast, before going live
   aikyu-bets status                              Bet on this branch or session, and its effort so far
-  aikyu-bets claim <id> [--session S] [--who name]   Count this Claude Code session toward a bet (any branch, any machine)
+  aikyu-bets claim <id> [--session S] [--who name]   Count this Claude Code session toward a bet from now on (any branch, any machine)
   aikyu-bets capture [--session S] [--stage]     Save this session's cost to .bets/effort/ (the commit hook does this)
   aikyu-bets link <id> --branch B | --session S
   aikyu-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]

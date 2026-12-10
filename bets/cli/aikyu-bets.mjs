@@ -8041,41 +8041,86 @@ import { execFileSync } from "node:child_process";
 
 // src/effort/receipts.ts
 var RECEIPTS_DIR = "effort";
+var SINCE_ALWAYS = "1970-01-01T00:00:00.000Z";
 function receiptFileName(session) {
   const safe = session.replace(/[^A-Za-z0-9_-]/g, "");
   if (!safe) throw new Error(`unusable session id "${session}"`);
   return `${safe}.json`;
 }
 var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function effortProblems(e, at) {
+  if (e === null) return [];
+  if (!isObj2(e)) return [`${at} must be an object or null`];
+  const p = [];
+  for (const k of ["calls", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "cost_usd", "active_minutes"]) {
+    if (typeof e[k] !== "number" || !Number.isFinite(e[k]) || e[k] < 0) p.push(`${at}.${k} must be a number >= 0`);
+  }
+  for (const k of ["first", "last"]) if (typeof e[k] !== "string") p.push(`${at}.${k} must be a string`);
+  for (const k of ["models", "unpriced_models"]) if (!Array.isArray(e[k])) p.push(`${at}.${k} must be a list`);
+  return p;
+}
 function receiptProblems(v) {
   if (!isObj2(v)) return ["not a JSON object"];
   const p = [];
-  if (v.version !== 1) p.push("version must be 1");
-  for (const k of ["session", "bet", "where", "updated_at"]) if (typeof v[k] !== "string" || !v[k]) p.push(`${k} must be a non-empty string`);
+  if (v.version !== 1 && v.version !== 2) return ["version must be 1 or 2"];
+  for (const k of ["session", "where", "updated_at"]) if (typeof v[k] !== "string" || !v[k]) p.push(`${k} must be a non-empty string`);
   for (const k of ["who", "branch"]) if (v[k] !== null && typeof v[k] !== "string") p.push(`${k} must be a string or null`);
-  if (v.effort !== null) {
-    if (!isObj2(v.effort)) p.push("effort must be an object or null");
-    else {
-      for (const k of ["calls", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "cost_usd", "active_minutes"]) {
-        if (typeof v.effort[k] !== "number" || !Number.isFinite(v.effort[k]) || v.effort[k] < 0) p.push(`effort.${k} must be a number >= 0`);
-      }
-      for (const k of ["first", "last"]) if (typeof v.effort[k] !== "string") p.push(`effort.${k} must be a string`);
-      for (const k of ["models", "unpriced_models"]) if (!Array.isArray(v.effort[k])) p.push(`effort.${k} must be a list`);
-    }
+  if (v.version === 1) {
+    if (typeof v.bet !== "string" || !v.bet) p.push("bet must be a non-empty string");
+    p.push(...effortProblems(v.effort, "effort"));
+    return p;
   }
+  if (!Array.isArray(v.claims) || !v.claims.length) p.push("claims must be a non-empty list");
+  else {
+    let last = -Infinity;
+    v.claims.forEach((c, i) => {
+      if (!isObj2(c) || typeof c.bet !== "string" || !c.bet || typeof c.from !== "string" || Number.isNaN(Date.parse(c.from))) {
+        p.push(`claims[${i}] must have a bet and an ISO from time`);
+        return;
+      }
+      if (Date.parse(c.from) < last) p.push(`claims[${i}] is earlier than the claim before it`);
+      last = Date.parse(c.from);
+    });
+  }
+  if (!isObj2(v.effort)) p.push("effort must be an object keyed by bet id");
+  else for (const [k, e] of Object.entries(v.effort)) p.push(...effortProblems(e, `effort.${k}`));
   return p;
+}
+function asReceipt(v) {
+  if (v.version === 2) return v;
+  const { bet, effort, ...rest } = v;
+  return { ...rest, version: 2, claims: [{ bet, from: SINCE_ALWAYS }], effort: { [bet]: effort } };
+}
+function currentBet(r) {
+  return r.claims[r.claims.length - 1].bet;
+}
+function claims(r, betId) {
+  return r.claims.some((c) => c.bet === betId);
+}
+function segments(r, betId) {
+  const out = [];
+  r.claims.forEach((c, i) => {
+    if (c.bet !== betId) return;
+    const next = r.claims[i + 1];
+    out.push([Date.parse(c.from), next ? Date.parse(next.from) : Infinity]);
+  });
+  return out;
+}
+function inSegments(segs, ts) {
+  return segs.some(([a, b]) => ts >= a && ts < b);
 }
 function applyReceipts(betId, sessions, receipts) {
   const out = {};
   for (const [id, s] of Object.entries(sessions)) {
     const r = receipts.get(id);
-    if (r && r.bet !== betId) continue;
+    if (r && !claims(r, betId)) continue;
     out[id] = r ? tag(s, r) : s;
   }
   for (const r of receipts.values()) {
-    if (r.bet !== betId || !r.effort) continue;
+    const e = r.effort[betId];
+    if (!claims(r, betId) || !e) continue;
     const prev = out[r.session];
-    if (!prev || r.effort.calls >= prev.calls) out[r.session] = tag(r.effort, r);
+    if (!prev || e.calls >= prev.calls) out[r.session] = tag(e, r);
   }
   return out;
 }
@@ -8086,7 +8131,8 @@ function withoutReceipted(betId, sessions, receipts) {
   const out = {};
   for (const [id, s] of Object.entries(sessions)) {
     const r = receipts.get(id);
-    if (r && (r.bet !== betId || r.effort && s.calls <= r.effort.calls)) continue;
+    const e = r?.effort[betId];
+    if (r && (!claims(r, betId) || e && s.calls <= e.calls)) continue;
     out[id] = s;
   }
   return out;
@@ -8094,17 +8140,17 @@ function withoutReceipted(betId, sessions, receipts) {
 function effortBy(sessions, key) {
   const seen = /* @__PURE__ */ new Set();
   const groups = /* @__PURE__ */ new Map();
-  for (const [id, s] of sessions) {
-    if (seen.has(id)) continue;
-    seen.add(id);
+  for (const [k0, s] of sessions) {
+    if (seen.has(k0)) continue;
+    seen.add(k0);
     const k = s[key] === void 0 ? null : s[key] ?? "unknown";
-    const g = groups.get(k) ?? { sessions: 0, cost_usd: 0, active_minutes: 0 };
-    g.sessions++;
+    const g = groups.get(k) ?? { ids: /* @__PURE__ */ new Set(), cost_usd: 0, active_minutes: 0 };
+    g.ids.add(k0.slice(k0.lastIndexOf("/") + 1));
     g.cost_usd += s.cost_usd;
     g.active_minutes += s.active_minutes;
     groups.set(k, g);
   }
-  return [...groups.entries()].map(([name, g]) => ({ name, sessions: g.sessions, cost_usd: Math.round(g.cost_usd * 100) / 100, active_minutes: Math.round(g.active_minutes * 10) / 10 })).sort((a, b) => b.cost_usd - a.cost_usd || String(a.name).localeCompare(String(b.name)));
+  return [...groups.entries()].map(([name, g]) => ({ name, sessions: g.ids.size, cost_usd: Math.round(g.cost_usd * 100) / 100, active_minutes: Math.round(g.active_minutes * 10) / 10 })).sort((a, b) => b.cost_usd - a.cost_usd || String(a.name).localeCompare(String(b.name)));
 }
 
 // src/store/store.ts
@@ -8194,7 +8240,7 @@ var Store = class _Store {
   receiptsDir() {
     return join(this.dir, RECEIPTS_DIR);
   }
-  /** Every session cost file, by session id. A malformed file is an error, like a malformed bet. */
+  /** Every session cost file, by session id, as version 2. A malformed file is an error, like a malformed bet. */
   receipts() {
     const d = this.receiptsDir();
     const out = /* @__PURE__ */ new Map();
@@ -8209,7 +8255,7 @@ var Store = class _Store {
       }
       const problems = receiptProblems(v);
       if (problems.length) throw new ValidationError(p, problems);
-      const r = v;
+      const r = asReceipt(v);
       out.set(r.session, r);
     }
     return out;
@@ -8865,7 +8911,7 @@ function buildReport(all, opts) {
     },
     agent_budgets: budgetRecord(decided.filter((b) => b.agent_budget_usd).map((b) => ({ id: b.id, spent_usd: cost(b), budget_usd: b.agent_budget_usd }))),
     effort_by: (() => {
-      const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions));
+      const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions).map(([id, s]) => [s.who !== void 0 ? `${b.id}/${id}` : id, s]));
       if (!sessions.some(([, s]) => s.who !== void 0)) return null;
       return { who: effortBy(sessions, "who"), where: effortBy(sessions, "where") };
     })(),
@@ -9582,10 +9628,15 @@ async function loadCalls(store) {
 async function refreshEffort(store, bet, calls) {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const all = calls ?? (await loadCalls(store)).calls;
-  const mine = attribute(all, bet, store.repoPaths(), Date.parse(nowIso()));
-  const fresh = sessionEfforts(mine, pricing, store.config().idle_gap_minutes);
   const receipts = store.receipts();
-  for (const id of Object.keys(fresh)) if (receipts.has(id) && receipts.get(id).bet !== bet.id) delete fresh[id];
+  const mine = [
+    ...attribute(all.filter((c) => !receipts.has(c.session)), bet, store.repoPaths(), Date.parse(nowIso())),
+    ...all.filter((c) => {
+      const r = receipts.get(c.session);
+      return !!r && claimedCall(r, bet, c);
+    })
+  ];
+  const fresh = sessionEfforts(mine, pricing, store.config().idle_gap_minutes);
   const { sessions, changed } = mergeSnapshot(bet.effort.sessions, fresh);
   if (changed) {
     bet.effort = { updated_at: nowIso(), sessions };
@@ -9613,10 +9664,14 @@ function whoAmI() {
   }
   return null;
 }
+function claimedCall(r, bet, c, segs = segments(r, bet.id)) {
+  const to = bet.decided_at ? Date.parse(bet.decided_at) : Infinity;
+  return c.session === r.session && c.ts >= Date.parse(bet.effort_from) && c.ts <= to && inSegments(segs, c.ts);
+}
 function betForSession(store, session, calls) {
   const bets = store.bets();
   const r = store.receipts().get(session);
-  if (r) return bets.find((b) => b.id === r.bet) ?? null;
+  if (r) return bets.find((b) => b.id === currentBet(r)) ?? null;
   const linked = bets.filter((b) => b.links.sessions.includes(session));
   if (linked.length === 1) return linked[0];
   const branch = [...calls].reverse().find((c) => c.branch)?.branch ?? null;
@@ -9627,24 +9682,39 @@ function betForSession(store, session, calls) {
 async function writeReceipt(store, bet, session, opts = {}) {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const { calls, found } = await sessionCalls(transcriptsDir(store.config()), session, opts.transcript);
-  const from = Date.parse(bet.effort_from);
-  const to = bet.decided_at ? Date.parse(bet.decided_at) : Infinity;
-  const mine = calls.filter((c) => c.ts >= from && c.ts <= to);
-  let effort = sessionEfforts(mine, pricing, store.config().idle_gap_minutes)[session] ?? null;
   const prev = store.receipts().get(session);
-  if (prev?.effort && prev.bet === bet.id && (!effort || prev.effort.calls > effort.calls)) effort = prev.effort;
+  const was = prev ? currentBet(prev) : null;
+  const claimList = prev ? [...prev.claims] : [{ bet: bet.id, from: bet.effort_from }];
+  if (prev && was !== bet.id) {
+    if (!opts.claim) throw new Error(`session ${session} counts toward ${was}, not ${bet.id}`);
+    claimList.push({ bet: bet.id, from: nowIso() });
+  }
+  const draft = { session, claims: claimList };
+  const effort = {};
+  for (const id of new Set(claimList.map((c) => c.bet))) {
+    const old = prev?.effort[id] ?? null;
+    if (!store.hasBet(id)) {
+      effort[id] = old;
+      continue;
+    }
+    const b = id === bet.id ? bet : store.bet(id);
+    const segs = segments(draft, id);
+    let e = sessionEfforts(calls.filter((c) => claimedCall(draft, b, c, segs)), pricing, store.config().idle_gap_minutes)[session] ?? null;
+    if (old && (!e || old.calls > e.calls)) e = old;
+    effort[id] = e;
+  }
   const receipt = {
-    version: 1,
+    version: 2,
     session,
-    bet: bet.id,
     who: opts.who ?? prev?.who ?? whoAmI(),
     where: prev?.where ?? whereAmI(),
     branch: [...calls].reverse().find((c) => c.branch)?.branch ?? prev?.branch ?? null,
     updated_at: nowIso(),
+    claims: claimList,
     effort
   };
   const saved = store.saveReceipt(receipt);
-  return { receipt, found, moved: prev && prev.bet !== bet.id ? prev.bet : null, ...saved };
+  return { receipt, found, moved: was && was !== bet.id ? was : null, ...saved };
 }
 function uncommittedReceipts(store) {
   try {
@@ -9671,10 +9741,11 @@ async function cmdClaim(args) {
   if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
   if (bet.decided_at) throw new UserError(`${bet.id} is decided, so its effort is closed. Open a new bet for new work.`);
   if (bet.origin === "retro") throw new UserError(`${bet.id} is a retro bet: it measures work that already shipped.`);
-  const r = await writeReceipt(store, bet, session, { who: values.who });
+  const r = await writeReceipt(store, bet, session, { who: values.who, claim: true });
   store.event("claim", bet.id, actor(store), { session, who: r.receipt.who, where: r.receipt.where, ...r.moved ? { from: r.moved } : {} });
-  const e = r.receipt.effort;
-  console.log(`This session (${session.slice(0, 8)}) now counts toward ${bet.id}${r.moved ? `, not ${r.moved}` : ""}: ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}.
+  const e = r.receipt.effort[bet.id];
+  const before = r.moved ? r.receipt.effort[r.moved] : null;
+  console.log(`This session (${session.slice(0, 8)}) now counts toward ${bet.id}${r.moved ? ` from now on. Its earlier work stays with ${r.moved}${before ? ` (${usd3(before.cost_usd)})` : ""}` : `: ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}`}.
 Its cost is kept in ${relative(process.cwd(), r.path)}. Commit that file with the work (the aikyu-bets plugin stages it for you on each commit), or the cost stays on this machine.${r.receipt.who ? "" : "\nWho ran it isn't known here. Set AIKYU_BETS_WHO in this environment, or pass --who."}`);
 }
 async function cmdCapture(args) {
@@ -9691,15 +9762,15 @@ async function cmdCapture(args) {
   if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
   const r = await captureSession(store, session, values.transcript ?? null, !!values.stage);
   if (values.json) {
-    console.log(JSON.stringify(r ? { bet: r.receipt.bet, file: relative(store.root, r.path), changed: r.changed, staged: r.staged, receipt: r.receipt } : { bet: null }, null, 2));
+    console.log(JSON.stringify(r ? { bet: currentBet(r.receipt), file: relative(store.root, r.path), changed: r.changed, staged: r.staged, receipt: r.receipt } : { bet: null }, null, 2));
     return;
   }
   if (!r) {
     console.log(`This session (${session.slice(0, 8)}) isn't counted toward any bet. Run \`aikyu-bets claim <id>\` if it should be.`);
     return;
   }
-  const e = r.receipt.effort;
-  console.log(`${relative(process.cwd(), r.path)}: ${r.receipt.bet}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
+  const e = r.receipt.effort[currentBet(r.receipt)];
+  console.log(`${relative(process.cwd(), r.path)}: ${currentBet(r.receipt)}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
 }
 async function captureSession(store, session, transcript, stage) {
   const { calls } = await sessionCalls(transcriptsDir(store.config()), session, transcript);
@@ -9723,8 +9794,8 @@ async function captureFromHook(stage) {
   const store = Store.open(typeof input.cwd === "string" ? input.cwd : process.cwd());
   const r = await captureSession(store, session, typeof input.transcript_path === "string" ? input.transcript_path : null, stage);
   if (!r || !r.staged) return;
-  const e = r.receipt.effort;
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${r.receipt.bet} (${e ? usd3(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
+  const e = r.receipt.effort[currentBet(r.receipt)];
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${currentBet(r.receipt)} (${e ? usd3(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
 }
 async function loadHistory(store, opts) {
   const root = store?.root ?? findRepoRoot();
@@ -10045,9 +10116,9 @@ Then pass --policy-ok ${pol.unconfirmed.map((r) => r.id).join(",")} (or --policy
   validateBet(JSON.parse(JSON.stringify(bet)), `bet ${id}`);
   store.saveBet(bet);
   const sessionNow = !retro ? process.env.CLAUDE_CODE_SESSION_ID : void 0;
-  const claim = sessionNow ? await writeReceipt(store, bet, sessionNow) : null;
+  const claim = sessionNow ? await writeReceipt(store, bet, sessionNow, { claim: true }) : null;
   const claimNote = [
-    ...claim ? [`This session counts toward it. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.`] : [],
+    ...claim ? [`This session counts toward it${claim.moved ? ` from now on; its earlier work stays with ${claim.moved}` : ""}. Its cost is kept in ${relative(process.cwd(), claim.path)}: commit that file with the work.`] : [],
     ...retro ? [] : [agentBudget !== null ? `Agent budget: $${agentBudget.toFixed(2)}. \`show\` and \`status\` track spend against it; past 2\xD7 it, they say stop and decide.` : `No agent budget. Next time, \`aikyu-bets anchor "<idea>"\` shows what past work cost, then pass --agent-budget USD.`]
   ].join("\n");
   store.event("open", id, owner, { prediction: p, branches, origin: bet.origin, ...demand ? { stage: "demand", budget_usd: budget } : {}, evidence: evidence ?? null, sharpened: !!values.sharpened, ...retro ? { units: from.units } : {}, policy_confirmations: pol.confirmations.map((c) => c.rule) });
@@ -10167,7 +10238,8 @@ async function cmdStatus(args) {
   const branch = values.branch ?? currentBranch(process.cwd());
   const today2 = todayStr();
   const session = process.env.CLAUDE_CODE_SESSION_ID;
-  const claimed = session ? store.receipts().get(session)?.bet : void 0;
+  const own = session ? store.receipts().get(session) : void 0;
+  const claimed = own ? currentBet(own) : void 0;
   const bets = store.bets().filter((b) => !b.decision && (branch && b.links.branches.includes(branch) || b.id === claimed));
   const dueBets = store.bets().filter((b) => due(b, today2));
   const { calls } = await loadCalls(store);
@@ -10914,8 +10986,8 @@ async function cmdDoctor() {
     }
     try {
       const receipts = store.receipts();
-      const orphans = [...receipts.values()].filter((r) => !store.hasBet(r.bet));
-      if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.map((r) => `${receiptFileName(r.session)} \u2192 ${r.bet}`).join(", ")}. Their cost isn't counted.`);
+      const orphans = [...receipts.values()].flatMap((r) => [...new Set(r.claims.map((c) => c.bet))].filter((id) => !store.hasBet(id)).map((id) => `${receiptFileName(r.session)} \u2192 ${id}`));
+      if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.join(", ")}. That cost isn't counted.`);
       else if (receipts.size) ok(`${receipts.size} session cost file(s) valid`);
       const loose = uncommittedReceipts(store);
       if (loose.length) warn(UNCOMMITTED(loose.length));
@@ -10985,7 +11057,7 @@ Over time          report \xB7 list \xB7 show \xB7 doctor
   aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction or why)
   aikyu-bets ai-predict <id> --p 0.4 --model M [--why "..."]   Seal an AI forecast, before going live
   aikyu-bets status                              Bet on this branch or session, and its effort so far
-  aikyu-bets claim <id> [--session S] [--who name]   Count this Claude Code session toward a bet (any branch, any machine)
+  aikyu-bets claim <id> [--session S] [--who name]   Count this Claude Code session toward a bet from now on (any branch, any machine)
   aikyu-bets capture [--session S] [--stage]     Save this session's cost to .bets/effort/ (the commit hook does this)
   aikyu-bets link <id> --branch B | --session S
   aikyu-bets live <id> [--flag key] [--experiment key] [--date YYYY-MM-DD]

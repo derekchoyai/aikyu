@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import type { Bet, Config, Policy, Pricing } from "../model/types.js";
 import { validateBet, validateConfig, validatePolicy, validatePricing, ValidationError } from "../model/validate.js";
-import { RECEIPTS_DIR, applyReceipts, receiptFileName, receiptProblems, withoutReceipted, type Receipt } from "../effort/receipts.js";
+import { RECEIPTS_DIR, applyReceipts, asReceipt, receiptFileName, receiptProblems, withoutReceipted, type Receipt } from "../effort/receipts.js";
 
 export class UserError extends Error {}
 
@@ -111,7 +111,7 @@ export class Store {
     return join(this.dir, RECEIPTS_DIR);
   }
 
-  /** Every session cost file, by session id. A malformed file is an error, like a malformed bet. */
+  /** Every session cost file, by session id, as version 2. A malformed file is an error, like a malformed bet. */
   receipts(): Map<string, Receipt> {
     const d = this.receiptsDir();
     const out = new Map<string, Receipt>();
@@ -122,7 +122,7 @@ export class Store {
       try { v = JSON.parse(readFileSync(p, "utf8")); } catch (e) { throw new ValidationError(p, [`could not parse JSON: ${(e as Error).message.split("\n")[0]}`]); }
       const problems = receiptProblems(v);
       if (problems.length) throw new ValidationError(p, problems);
-      const r = v as Receipt;
+      const r = asReceipt(v as Record<string, unknown>);
       out.set(r.session, r);
     }
     return out;

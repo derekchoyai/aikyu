@@ -407,6 +407,10 @@ A session counts toward a bet when:
   building for a bet, and asks which one if it can't tell. Or:
 - it works on the bet's linked branch.
 
+One long session often builds several features. When it moves on, open or claim the next bet:
+from that moment the session counts toward the new one, and its earlier work stays with the bet
+it was claimed for. A session that never claims anything is counted by branch.
+
 Cloud sessions work on branches named for the session, and their transcripts are deleted with
 the container when the session ends. So just before each `git commit`, the plugin refreshes the
 session's cost file and stages it, and the cost travels with the work. Nothing needs installing in
@@ -483,7 +487,7 @@ skill will run the queries and record the results for you.
 | `aikyu-bets brief <id>` | What a blind forecaster may see (never your prediction, why or pre-mortem) |
 | `aikyu-bets ai-predict <id> --p 0.4 --model m [--why "…"]` | Seals an AI forecast; only before the bet goes live, only once, never printed back |
 | `aikyu-bets status` | The bet on this branch or session, its effort so far, and any cost files not yet committed |
-| `aikyu-bets claim <id> [--session id] [--who name]` | Counts this Claude Code session toward a bet, whatever the branch or machine, and writes its cost file |
+| `aikyu-bets claim <id> [--session id] [--who name]` | Counts this Claude Code session toward a bet from now on, whatever the branch or machine, and writes its cost file. Work before the claim stays with the bet it was claimed for |
 | `aikyu-bets capture [--session id] [--stage]` | Refreshes this session's cost file in `.bets/effort/` (the commit hook runs this) |
 | `aikyu-bets link <id> --branch b \| --session id` | Links another branch or a specific session |
 | `aikyu-bets live <id> [--flag key] [--experiment key] [--date d]` | Marks it live; the window starts |

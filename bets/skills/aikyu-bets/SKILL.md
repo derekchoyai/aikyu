@@ -204,6 +204,9 @@ work on branches named for the session, so:
 - When this session starts building something an open bet covers, run `aikyu-bets claim <id>`
   once, early. If you can't tell which bet, ask once: "Which bet is this session for?"
   (`aikyu-bets list --status open` shows them). If it's for none, leave it alone.
+- When the same session moves on to a feature another bet covers, `claim` that bet (or `open` a
+  new one) before you start on it. The work so far stays with the earlier bet; only what follows
+  counts toward the new one. Don't claim back and forth for small detours.
 - The plugin's hook refreshes and stages the session's cost file on each `git commit`. It's meant
   to be committed: leave it in. Without the hook, run `aikyu-bets capture --stage` before you
   commit.

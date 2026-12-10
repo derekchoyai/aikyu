@@ -255,7 +255,8 @@ export function buildReport(all: Bet[], opts: { today: string; since?: string | 
     },
     agent_budgets: budgetRecord(decided.filter((b) => b.agent_budget_usd).map((b) => ({ id: b.id, spent_usd: cost(b), budget_usd: b.agent_budget_usd! }))),
     effort_by: (() => {
-      const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions));
+      // A session with a cost file can count toward several bets, each for its own share, so it's keyed by bet.
+      const sessions = bets.flatMap((b) => Object.entries(b.effort.sessions).map(([id, s]): [string, typeof s] => [s.who !== undefined ? `${b.id}/${id}` : id, s]));
       if (!sessions.some(([, s]) => s.who !== undefined)) return null;
       return { who: effortBy(sessions, "who"), where: effortBy(sessions, "where") };
     })(),

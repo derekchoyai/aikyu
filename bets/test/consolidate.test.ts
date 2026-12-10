@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { createRequire } from "node:module";
 import { BASE_ENV, FIX, PKG } from "./helpers.js";
-import { applyReceipts, effortBy, receiptProblems, withoutReceipted, type Receipt } from "../src/effort/receipts.js";
+import { applyReceipts, asReceipt, currentBet, effortBy, receiptProblems, segments, withoutReceipted, type Receipt } from "../src/effort/receipts.js";
 import type { SessionEffort } from "../src/model/types.js";
 
 const CLI = join(PKG, "dist", "cli.js");
@@ -22,7 +22,7 @@ const eff = (calls: number, cost: number): SessionEffort => ({
   first: "2026-12-02T10:00:00.000Z", last: "2026-12-02T11:00:00.000Z", models: ["model-a"], unpriced_models: [],
 });
 const receipt = (session: string, bet: string, e: SessionEffort | null, who: string | null = "Sam", where = "cloud"): Receipt =>
-  ({ version: 1, session, bet, who, where, branch: null, updated_at: "2026-12-03T00:00:00.000Z", effort: e });
+  ({ version: 2, session, who, where, branch: null, updated_at: "2026-12-03T00:00:00.000Z", claims: [{ bet, from: "2026-12-01T00:00:00.000Z" }], effort: { [bet]: e } });
 
 test("cost files: the bigger copy wins, another bet's claim removes the session, YAML keeps only what they lack", () => {
   const rs = new Map([["s1", receipt("s1", "x", eff(5, 1))], ["s2", receipt("s2", "y", eff(2, 0.5))], ["s4", receipt("s4", "x", null)]]);
@@ -38,8 +38,32 @@ test("cost files: the bigger copy wins, another bet's claim removes the session,
   assert.deepEqual(Object.keys(withoutReceipted("x", got, rs)).sort(), ["s3", "s4"]);
   const by = effortBy(Object.entries({ a: { ...eff(1, 1), who: "Sam" }, b: { ...eff(1, 2), who: null }, c: eff(1, 0.5) }), "who");
   assert.deepEqual(by.map((g) => [g.name, g.cost_usd]), [["unknown", 2], ["Sam", 1], [null, 0.5]]);
-  assert.deepEqual(receiptProblems({ ...receipt("s", "x", eff(1, 1)), version: 2 }), ["version must be 1"]);
+  assert.deepEqual(receiptProblems({ ...receipt("s", "x", eff(1, 1)), version: 3 }), ["version must be 1 or 2"]);
   assert.deepEqual(receiptProblems(receipt("s", "x", null, null)), []);
+  assert.deepEqual(receiptProblems({ ...receipt("s", "x", null), claims: [{ bet: "x", from: "2026-12-02T00:00:00Z" }, { bet: "y", from: "2026-12-01T00:00:00Z" }] }), ["claims[1] is earlier than the claim before it"]);
+});
+
+test("cost files: a version 1 file reads as one claim; a session moves between bets by claim", () => {
+  const v1 = { version: 1, session: "s", bet: "x", who: "Sam", where: "local", branch: null, updated_at: "2026-12-03T00:00:00.000Z", effort: eff(2, 0.4) };
+  assert.deepEqual(receiptProblems(v1), []);
+  const r1 = asReceipt(v1);
+  assert.equal(r1.version, 2);
+  assert.equal(currentBet(r1), "x");
+  assert.deepEqual(segments(r1, "x"), [[0, Infinity]]);
+  assert.equal(applyReceipts("x", {}, new Map([["s", r1]])).s!.calls, 2);
+  // Claimed for x, then y, then x again: each bet gets only its own stretches, and both keep their share.
+  const t = (h: number) => `2026-12-02T${String(h).padStart(2, "0")}:00:00.000Z`;
+  const r: Receipt = { ...receipt("s", "x", eff(3, 0.6)), claims: [{ bet: "x", from: t(1) }, { bet: "y", from: t(5) }, { bet: "x", from: t(9) }], effort: { x: eff(3, 0.6), y: eff(2, 0.4) } };
+  assert.equal(currentBet(r), "x");
+  assert.deepEqual(segments(r, "x"), [[Date.parse(t(1)), Date.parse(t(5))], [Date.parse(t(9)), Infinity]]);
+  assert.deepEqual(segments(r, "y"), [[Date.parse(t(5)), Date.parse(t(9))]]);
+  const rs = new Map([["s", r]]);
+  assert.equal(applyReceipts("x", {}, rs).s!.cost_usd, 0.6);
+  assert.equal(applyReceipts("y", {}, rs).s!.cost_usd, 0.4);
+  assert.deepEqual(applyReceipts("z", { s: eff(9, 9) }, rs), {}, "a bet the session never claimed gets none of it");
+  // Across bets, one session's shares add up and it still counts as one session.
+  const by = effortBy([["x/s", { ...eff(3, 0.6), who: "Sam" }], ["y/s", { ...eff(2, 0.4), who: "Sam" }]], "who");
+  assert.deepEqual(by, [{ name: "Sam", sessions: 1, cost_usd: 1, active_minutes: 2 }]);
 });
 
 /** A transcript with n calls of 100k input + 10k output tokens: $0.20 each at the test prices. */
@@ -156,6 +180,67 @@ test("three sessions, two people, laptop and cloud: one bet, one total, no merge
   const yaml = YAML.parse(readFileSync(join(mac, ".bets", "bets", "search.yaml"), "utf8"));
   assert.deepEqual(yaml.effort.sessions, {});
   assert.equal(cli(mac, ["status", "--json"], macEnv).includes('"uncommitted_cost_files": []'), true);
+});
+
+test("one session, several bets over time: each claim counts from then on, earlier work stays", () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "bets-switch-")));
+  const repo = join(base, "repo");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env: BASE_ENV });
+  const tx = join(base, "tx");
+  mkdirSync(join(tx, "-proj"), { recursive: true });
+  const path = join(tx, "-proj", "sess-m.jsonl");
+  let n = 0;
+  /** Calls at hh:mm on a day, $0.20 each at the test prices, on a branch linked to neither bet. */
+  const work = (day: string, hour: number, calls: number) => {
+    const lines = Array.from({ length: calls }, (_, i) => JSON.stringify({
+      type: "assistant", sessionId: "sess-m", isSidechain: false, cwd: repo, gitBranch: "claude/long-session",
+      timestamp: `${day}T${String(hour).padStart(2, "0")}:${String(i).padStart(2, "0")}:00.000Z`,
+      message: { id: `m-${n++}`, model: "model-a", usage: { input_tokens: 100_000, output_tokens: 10_000 } },
+    }));
+    writeFileSync(path, lines.join("\n") + "\n", { flag: "a" });
+  };
+  const cli = (today: string, args: string[]) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8", env: { ...BASE_ENV, AIKYU_HOME: join(base, "home"), AIKYU_BETS_TODAY: today, AIKYU_BETS_NO_CACHE: "1", AIKYU_BETS_TRANSCRIPTS: tx, CLAUDE_CODE_SESSION_ID: "sess-m", AIKYU_BETS_WHO: "Dana" } });
+    assert.equal(r.status, 0, `aikyu-bets ${args.join(" ")}\n${r.stdout}${r.stderr}`);
+    return r.stdout;
+  };
+  const open = (today: string, id: string) => cli(today, ["open", "--id", id, "--title", id, "--hypothesis", "It helps.", "--why", "Asked for.", "--evidence", "observed",
+    "--metric", "m", "--threshold", "0.5", "--kill-at", "0.3", "--guardrail", "errors", "--limit", "0.1", "--review", "2027-01-15", "--p", "0.6",
+    "--effort-from", "2026-12-01", "--policy-ok", "consent,regulated-claims"]);
+  const cost = (today: string, id: string) => JSON.parse(cli(today, ["show", id, "--json"])).effort_totals.cost_usd;
+
+  cli("2026-12-02", ["init", "--owner", "dana"]);
+  writeFileSync(join(repo, ".bets", "pricing.yaml"), readFileSync(join(FIX, "pricing.test.yaml")));
+  work("2026-12-02", 9, 1);
+  assert.match(open("2026-12-02", "search"), /This session counts toward it\./);
+  work("2026-12-02", 13, 2);
+  // Next day, the same session moves on to a second feature. Bet b's window starts on the 1st too,
+  // but the session's earlier calls were claimed for search, so they stay there.
+  assert.match(open("2026-12-03", "export"), /from now on; its earlier work stays with search/);
+  work("2026-12-03", 13, 4);
+  assert.equal(cost("2026-12-03", "search"), 0.6);
+  assert.equal(cost("2026-12-03", "export"), 0.8);
+  // And back again: claim counts from now on, without taking export's share.
+  assert.match(cli("2026-12-04", ["claim", "search"]), /now counts toward search from now on\. Its earlier work stays with export \(\$0\.80\)/);
+  work("2026-12-04", 13, 1);
+  assert.equal(cost("2026-12-04", "search"), 0.8);
+  assert.equal(cost("2026-12-04", "export"), 0.8);
+  const f = JSON.parse(readFileSync(join(repo, ".bets", "effort", "sess-m.json"), "utf8"));
+  assert.deepEqual(f.claims.map((c: { bet: string }) => c.bet), ["search", "export", "search"]);
+  // The commit hook refreshes the file for the bet the session is on now; both shares stay.
+  const status = JSON.parse(cli("2026-12-04", ["status", "--json"]));
+  assert.equal(status.session_bet, "search");
+  const capture = JSON.parse(cli("2026-12-04", ["capture", "--json"]));
+  assert.equal(capture.bet, "search");
+  assert.deepEqual(Object.fromEntries(Object.entries(capture.receipt.effort).map(([k, v]) => [k, (v as SessionEffort).cost_usd])), { search: 0.8, export: 0.8 });
+  // The report adds both shares once: $1.60, one session, one person.
+  const r = JSON.parse(cli("2026-12-04", ["report", "--format", "json"]));
+  assert.equal(r.total_agent_cost_usd, 1.6);
+  assert.deepEqual(r.effort_by.who, [{ name: "Dana", sessions: 1, cost_usd: 1.6, active_minutes: r.effort_by.who[0].active_minutes }]);
+  const Ajv2020 = createRequire(import.meta.url)("ajv/dist/2020").default;
+  const check = new Ajv2020({ strict: false }).compile(JSON.parse(readFileSync(join(PKG, "schema", "effort.schema.json"), "utf8")));
+  assert.equal(check(f), true, JSON.stringify(check.errors));
 });
 
 test("session start puts the bundled CLI on PATH where it isn't installed, and it runs", () => {

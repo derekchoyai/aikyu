@@ -2379,9 +2379,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag: tag2, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num3 = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num3))
-        return isNaN(num3) ? ".nan" : num3 < 0 ? "-.inf" : ".inf";
+      const num4 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num4))
+        return isNaN(num4) ? ".nan" : num4 < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag2 || tag2 === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
@@ -2421,8 +2421,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str),
       stringify(node) {
-        const num3 = Number(node.value);
-        return isFinite(num3) ? num3.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num4 = Number(node.value);
+        return isFinite(num4) ? num4.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -2861,8 +2861,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str.replace(/_/g, "")),
       stringify(node) {
-        const num3 = Number(node.value);
-        return isFinite(num3) ? num3.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num4 = Number(node.value);
+        return isFinite(num4) ? num4.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -3064,23 +3064,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str, asBigInt) {
       const sign = str[0];
       const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
-      const num3 = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num3(60) + num3(p), num3(0));
-      return sign === "-" ? num3(-1) * res : res;
+      const num4 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num4(60) + num4(p), num4(0));
+      return sign === "-" ? num4(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num3 = (n) => n;
+      let num4 = (n) => n;
       if (typeof value === "bigint")
-        num3 = (n) => BigInt(n);
+        num4 = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num3(-1);
+        value *= num4(-1);
       }
-      const _60 = num3(60);
+      const _60 = num4(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -8041,28 +8041,38 @@ import { execFileSync } from "node:child_process";
 
 // src/effort/receipts.ts
 var RECEIPTS_DIR = "effort";
+var RECEIPT_VERSION = 3;
 var SINCE_ALWAYS = "1970-01-01T00:00:00.000Z";
 function receiptFileName(session) {
   const safe = session.replace(/[^A-Za-z0-9_-]/g, "");
   if (!safe) throw new Error(`unusable session id "${session}"`);
   return `${safe}.json`;
 }
+function cloudId(id) {
+  if (!id) return null;
+  return id.replace(/^cse_/, "session_");
+}
 var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+var time = (v) => typeof v === "string" && !Number.isNaN(Date.parse(v));
 function effortProblems(e, at) {
   if (e === null) return [];
   if (!isObj2(e)) return [`${at} must be an object or null`];
   const p = [];
   for (const k of ["calls", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "cost_usd", "active_minutes"]) {
-    if (typeof e[k] !== "number" || !Number.isFinite(e[k]) || e[k] < 0) p.push(`${at}.${k} must be a number >= 0`);
+    if (!num(e[k])) p.push(`${at}.${k} must be a number >= 0`);
   }
   for (const k of ["first", "last"]) if (typeof e[k] !== "string") p.push(`${at}.${k} must be a string`);
   for (const k of ["models", "unpriced_models"]) if (!Array.isArray(e[k])) p.push(`${at}.${k} must be a list`);
   return p;
 }
+function isNewerReceipt(v) {
+  return isObj2(v) && typeof v.version === "number" && v.version > RECEIPT_VERSION;
+}
 function receiptProblems(v) {
   if (!isObj2(v)) return ["not a JSON object"];
   const p = [];
-  if (v.version !== 1 && v.version !== 2) return ["version must be 1 or 2"];
+  if (v.version !== 1 && v.version !== 2 && v.version !== 3) return ["version must be 1, 2 or 3"];
   for (const k of ["session", "where", "updated_at"]) if (typeof v[k] !== "string" || !v[k]) p.push(`${k} must be a non-empty string`);
   for (const k of ["who", "branch"]) if (v[k] !== null && typeof v[k] !== "string") p.push(`${k} must be a string or null`);
   if (v.version === 1) {
@@ -8070,11 +8080,11 @@ function receiptProblems(v) {
     p.push(...effortProblems(v.effort, "effort"));
     return p;
   }
-  if (!Array.isArray(v.claims) || !v.claims.length) p.push("claims must be a non-empty list");
+  if (!Array.isArray(v.claims) || v.version === 2 && !v.claims.length) p.push(v.version === 2 ? "claims must be a non-empty list" : "claims must be a list");
   else {
     let last = -Infinity;
     v.claims.forEach((c, i) => {
-      if (!isObj2(c) || typeof c.bet !== "string" || !c.bet || typeof c.from !== "string" || Number.isNaN(Date.parse(c.from))) {
+      if (!isObj2(c) || typeof c.bet !== "string" || !c.bet || !time(c.from)) {
         p.push(`claims[${i}] must have a bet and an ISO from time`);
         return;
       }
@@ -8084,15 +8094,36 @@ function receiptProblems(v) {
   }
   if (!isObj2(v.effort)) p.push("effort must be an object keyed by bet id");
   else for (const [k, e] of Object.entries(v.effort)) p.push(...effortProblems(e, `effort.${k}`));
+  if (v.version === 2) return p;
+  if (v.cloud_session !== null && typeof v.cloud_session !== "string") p.push("cloud_session must be a string or null");
+  if (!Array.isArray(v.spans)) p.push("spans must be a list");
+  else v.spans.forEach((sp, i) => {
+    if (!isObj2(sp) || sp.branch !== null && typeof sp.branch !== "string" || !time(sp.from) || !time(sp.to) || !num(sp.calls) || !num(sp.cost_usd) || !Array.isArray(sp.unpriced_models)) {
+      p.push(`spans[${i}] must have branch, from, to, calls, cost_usd and unpriced_models`);
+    }
+  });
+  if (v.record !== null) {
+    const r = v.record;
+    if (!isObj2(r)) p.push("record must be an object or null");
+    else {
+      if (!time(r.read_at) || !time(r.from) || !time(r.to)) p.push("record.read_at, from and to must be ISO times");
+      for (const k of ["title", "branch", "model"]) if (r[k] !== null && typeof r[k] !== "string") p.push(`record.${k} must be a string or null`);
+      for (const k of ["cost_usd", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens"]) if (!num(r[k])) p.push(`record.${k} must be a number >= 0`);
+    }
+  }
   return p;
 }
 function asReceipt(v) {
-  if (v.version === 2) return v;
+  if (v.version === 3) return v;
+  if (v.version === 2) return { ...v, version: 3, cloud_session: null, spans: [], record: null };
   const { bet, effort, ...rest } = v;
-  return { ...rest, version: 2, claims: [{ bet, from: SINCE_ALWAYS }], effort: { [bet]: effort } };
+  return { ...rest, version: 3, claims: [{ bet, from: SINCE_ALWAYS }], effort: { [bet]: effort }, cloud_session: null, spans: [], record: null };
 }
 function currentBet(r) {
-  return r.claims[r.claims.length - 1].bet;
+  return r.claims.at(-1)?.bet ?? null;
+}
+function withClaims(receipts) {
+  return new Map([...receipts].filter(([, r]) => r.claims.length > 0));
 }
 function claims(r, betId) {
   return r.claims.some((c) => c.bet === betId);
@@ -8218,12 +8249,12 @@ var Store = class _Store {
   bet(id) {
     const p = this.betPath(id);
     if (!existsSync(p)) throw new UserError(`No bet called "${id}". Run \`aikyu-bets list\` to see bet ids.`);
-    return this.withReceipts(validateBet(readYaml(p), p), this.receipts());
+    return this.withReceipts(validateBet(readYaml(p), p), withClaims(this.receipts()));
   }
   bets() {
     const d = join(this.dir, "bets");
     if (!existsSync(d)) return [];
-    const receipts = this.receipts();
+    const receipts = withClaims(this.receipts());
     return readdirSync(d).filter((f2) => f2.endsWith(".yaml")).sort().map((f2) => this.withReceipts(validateBet(readYaml(join(d, f2)), join(d, f2)), receipts));
   }
   withReceipts(bet, receipts) {
@@ -8233,17 +8264,24 @@ var Store = class _Store {
   /** Sessions held in a cost file stay out of the YAML, so people don't edit the same lines. */
   saveBet(bet) {
     mkdirSync(join(this.dir, "bets"), { recursive: true });
-    const receipts = this.receipts();
+    const receipts = withClaims(this.receipts());
     const out = receipts.size ? { ...bet, effort: { ...bet.effort, sessions: withoutReceipted(bet.id, bet.effort.sessions, receipts) } } : bet;
     writeFileSync(this.betPath(bet.id), import_yaml2.default.stringify(out, { lineWidth: 100 }));
   }
   receiptsDir() {
     return join(this.dir, RECEIPTS_DIR);
   }
-  /** Every session cost file, by session id, as version 2. A malformed file is an error, like a malformed bet. */
+  /** Cost files written by a newer aikyu-bets, skipped by the last receipts() call. */
+  newerReceipts = [];
+  /**
+   * Every session cost file, by session id, as version 3. A malformed file is an error, like a
+   * malformed bet. A file from a newer version is skipped (and listed in newerReceipts), so one
+   * teammate's upgrade doesn't stop everyone else.
+   */
   receipts() {
     const d = this.receiptsDir();
     const out = /* @__PURE__ */ new Map();
+    this.newerReceipts = [];
     if (!existsSync(d)) return out;
     for (const f2 of readdirSync(d).filter((x) => x.endsWith(".json")).sort()) {
       const p = join(d, f2);
@@ -8252,6 +8290,10 @@ var Store = class _Store {
         v = JSON.parse(readFileSync(p, "utf8"));
       } catch (e) {
         throw new ValidationError(p, [`could not parse JSON: ${e.message.split("\n")[0]}`]);
+      }
+      if (isNewerReceipt(v)) {
+        this.newerReceipts.push(p);
+        continue;
       }
       const problems = receiptProblems(v);
       if (problems.length) throw new ValidationError(p, problems);
@@ -8348,7 +8390,7 @@ function listTranscripts(dir) {
   walk(dir, 0);
   return out.sort();
 }
-var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
 function parseLine(line) {
   if (!line.includes('"assistant"')) return null;
   let e;
@@ -8363,11 +8405,11 @@ function parseLine(line) {
   const u = e.message.usage;
   const model = typeof e.message.model === "string" ? e.message.model : "unknown";
   if (model === "<synthetic>") return null;
-  const cw = num(u.cache_creation_input_tokens);
+  const cw = num2(u.cache_creation_input_tokens);
   const cc = u.cache_creation ?? {};
   const has1h = typeof cc.ephemeral_1h_input_tokens === "number" || typeof cc.ephemeral_5m_input_tokens === "number";
-  const cw1h = has1h ? num(cc.ephemeral_1h_input_tokens) : 0;
-  const cw5m = has1h ? num(cc.ephemeral_5m_input_tokens) : cw;
+  const cw1h = has1h ? num2(cc.ephemeral_1h_input_tokens) : 0;
+  const cw5m = has1h ? num2(cc.ephemeral_5m_input_tokens) : cw;
   const key = e.message.id ?? e.requestId ?? e.uuid;
   if (!key || !e.sessionId) return null;
   return {
@@ -8379,11 +8421,11 @@ function parseLine(line) {
     sidechain: e.isSidechain === true,
     model,
     speed: typeof u.speed === "string" ? u.speed : null,
-    input: num(u.input_tokens),
-    output: num(u.output_tokens),
+    input: num2(u.input_tokens),
+    output: num2(u.output_tokens),
     cache_write_5m: cw5m,
     cache_write_1h: cw1h,
-    cache_read: num(u.cache_read_input_tokens)
+    cache_read: num2(u.cache_read_input_tokens)
   };
 }
 function dedupe(calls) {
@@ -8473,6 +8515,7 @@ function priceFor(pricing, model, speed) {
   return entry;
 }
 function callCost(pricing, c) {
+  if (c.usd !== void 0) return c.usd;
   const p = priceFor(pricing, c.model, c.speed);
   if (!p) return null;
   return (c.input * p.input + c.output * p.output + c.cache_write_5m * p.cache_write_5m + c.cache_write_1h * p.cache_write_1h + c.cache_read * p.cache_read) / 1e6;
@@ -8528,7 +8571,7 @@ function sessionEfforts(calls, pricing, idleGapMinutes) {
     }
     const ts = cs.map((c) => c.ts);
     out[session] = {
-      calls: cs.length,
+      calls: cs.reduce((s, c) => s + (c.n ?? 1), 0),
       input_tokens: cs.reduce((s, c) => s + c.input, 0),
       output_tokens: cs.reduce((s, c) => s + c.output, 0),
       cache_write_tokens: cs.reduce((s, c) => s + c.cache_write_5m + c.cache_write_1h, 0),
@@ -8592,6 +8635,96 @@ function totals(sessions) {
 }
 var EFFORT_CAVEAT = "Agent cost is the API-equivalent price of Claude Code sessions on linked branches only (on a subscription plan you pay a flat fee, not this). It excludes your own time (unless entered), code review, maintenance after launch, and other tools.";
 
+// src/effort/spans.ts
+var round2 = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
+function newSpans(calls, cuts, pricing) {
+  const sorted = [...calls].sort((a, b) => a.ts - b.ts);
+  const cutList = [...cuts].sort((a, b) => a - b);
+  const groups = /* @__PURE__ */ new Map();
+  for (const c of sorted) {
+    const seg = cutList.filter((t) => t < c.ts).length;
+    const k = `${seg}\0${c.branch ?? ""}`;
+    groups.set(k, [...groups.get(k) ?? [], c]);
+  }
+  return [...groups.values()].map((cs) => {
+    let cost = 0;
+    const unpriced = /* @__PURE__ */ new Set();
+    for (const c of cs) {
+      const k = callCost(pricing, c);
+      if (k === null) unpriced.add(c.model);
+      else cost += k;
+    }
+    return {
+      branch: cs[0].branch,
+      from: new Date(cs[0].ts).toISOString(),
+      to: new Date(cs.at(-1).ts).toISOString(),
+      calls: cs.length,
+      cost_usd: round2(cost, 6),
+      unpriced_models: [...unpriced].sort()
+    };
+  }).sort((a, b) => a.to.localeCompare(b.to));
+}
+function spannedUntil(spans) {
+  return spans.reduce((m, s) => Math.max(m, Date.parse(s.to)), -Infinity);
+}
+function standIns(r, session, cwd, which) {
+  const base = { session, cwd, sidechain: false, speed: null, input: 0, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };
+  if (which === "record") {
+    const rec = r.record;
+    if (!rec) return [];
+    return [{ ...base, key: `record:${r.session}`, ts: Date.parse(rec.to), branch: rec.branch, model: rec.model ?? "unknown", usd: rec.cost_usd, n: 1, lump: true }];
+  }
+  return r.spans.map((sp, i) => ({ ...base, key: `span:${r.session}:${i}`, ts: Date.parse(sp.to), branch: sp.branch, model: "recorded", usd: sp.cost_usd, n: sp.calls }));
+}
+
+// src/history/sessions.ts
+var r22 = (x) => Math.round(x * 100) / 100;
+var costOf = (calls, pricing) => calls.reduce((s, c) => s + (callCost(pricing, c) ?? 0), 0);
+function sessionCosts(transcriptCalls, receipts, pricing, cwd, here) {
+  const files = /* @__PURE__ */ new Map();
+  const alias = /* @__PURE__ */ new Map();
+  for (const r of receipts) {
+    const key = r.cloud_session ?? r.session;
+    alias.set(r.session, key);
+    files.set(key, [...files.get(key) ?? [], r]);
+  }
+  const transcripts = /* @__PURE__ */ new Map();
+  for (const c of transcriptCalls) {
+    const key = alias.get(c.session) ?? c.session;
+    transcripts.set(key, [...transcripts.get(key) ?? [], { ...c, session: key }]);
+  }
+  const out = [];
+  for (const key of /* @__PURE__ */ new Set([...files.keys(), ...transcripts.keys()])) {
+    const rs = files.get(key) ?? [];
+    const withRecord = rs.filter((r) => r.record).sort((a, b) => b.record.cost_usd - a.record.cost_usd)[0];
+    const options = [
+      { source: "transcript", calls: transcripts.get(key) ?? [] },
+      { source: "cost file", calls: rs.flatMap((r) => standIns(r, key, cwd, "spans")) },
+      { source: "session record", calls: withRecord ? standIns(withRecord, key, cwd, "record") : [] }
+    ];
+    const priced = options.filter((o) => o.calls.length).map((o) => ({ ...o, cost: costOf(o.calls, pricing) }));
+    if (!priced.length) continue;
+    const best = priced.reduce((a, b) => b.cost > a.cost ? b : a);
+    const ts = best.calls.map((c) => c.ts);
+    const rec = withRecord?.record ?? null;
+    const lump = best.source === "session record" && rec;
+    out.push({
+      key,
+      title: rec?.title ?? null,
+      who: rs.find((r) => r.who)?.who ?? (rs.length ? null : here.who),
+      where: rs[0]?.where ?? here.where,
+      branches: [...new Set(best.calls.map((c) => c.branch).filter((b) => !!b))],
+      first: lump ? rec.from : new Date(Math.min(...ts)).toISOString(),
+      last: lump ? rec.to : new Date(Math.max(...ts)).toISOString(),
+      cost_usd: r22(best.cost),
+      source: best.source,
+      also: priced.filter((o) => o !== best).map((o) => ({ source: o.source, cost_usd: r22(o.cost) })),
+      calls: best.calls
+    });
+  }
+  return out.sort((a, b) => (b.last ?? "").localeCompare(a.last ?? ""));
+}
+
 // src/effort/budget.ts
 var PUBLISHED_RATE = {
   usd_per_active_day: 13,
@@ -8617,7 +8750,7 @@ function rateOf(calls, pricing, idleGapMinutes) {
     unpriced_models: [...unpriced].sort()
   };
 }
-var round2 = (x) => Math.round(x * 100) / 100;
+var round22 = (x) => Math.round(x * 100) / 100;
 function quantile(sorted, q) {
   const i = (sorted.length - 1) * q;
   const lo = Math.floor(i), hi = Math.ceil(i);
@@ -8628,11 +8761,11 @@ function spread(costs) {
   if (!s.length) return null;
   return {
     n: s.length,
-    median_usd: round2(quantile(s, 0.5)),
-    p25_usd: round2(quantile(s, 0.25)),
-    p75_usd: round2(quantile(s, 0.75)),
-    low_usd: round2(s[0]),
-    high_usd: round2(s.at(-1))
+    median_usd: round22(quantile(s, 0.5)),
+    p25_usd: round22(quantile(s, 0.25)),
+    p75_usd: round22(quantile(s, 0.75)),
+    low_usd: round22(s[0]),
+    high_usd: round22(s.at(-1))
   };
 }
 function spreadLine(s) {
@@ -8655,8 +8788,8 @@ function budgetRecord(rows) {
   return {
     bets: rows.length,
     within: ratios.length - over.length,
-    median_ratio: ratios.length ? round2(quantile(ratios.map((r) => r.ratio), 0.5)) : null,
-    worst: over.length ? { id: over.at(-1).id, ratio: round2(over.at(-1).ratio) } : null
+    median_ratio: ratios.length ? round22(quantile(ratios.map((r) => r.ratio), 0.5)) : null,
+    worst: over.length ? { id: over.at(-1).id, ratio: round22(over.at(-1).ratio) } : null
   };
 }
 
@@ -9374,7 +9507,7 @@ function quantile2(sorted, q) {
   const lo = Math.floor(pos), hi = Math.ceil(pos);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
-var r22 = (x) => Math.round(x * 100) / 100;
+var r23 = (x) => Math.round(x * 100) / 100;
 var r4 = (x) => Number(x.toFixed(4));
 function effortOf(calls, method, pricing, idle, keySuffix) {
   if (!calls.length) return { method: "none", sessions: {}, calls: 0, cost_usd: 0, unpriced_models: [], active_minutes: 0, first: null, last: null };
@@ -9408,14 +9541,17 @@ function buildHistory(commits, calls, opts) {
   const split = /* @__PURE__ */ new Map();
   for (const [branch, shas] of opts.fastForwarded ?? []) {
     const own = firstParent.filter((g) => shas.has(g.sha));
-    const cs = byBranch.get(branch) ?? [];
-    if (!own.length || !cs.length) continue;
+    const all = byBranch.get(branch) ?? [];
+    if (!own.length || !all.length) continue;
+    const cs = all.filter((c) => !c.lump);
     let start = -Infinity;
     for (const g of own) {
       const end = Date.parse(g.date);
       split.set(g.sha, cs.filter((c) => c.ts > start && c.ts <= end));
       start = end;
     }
+    const last = own.at(-1).sha;
+    split.set(last, [...split.get(last), ...all.filter((c) => c.lump)]);
     const tail = cs.filter((c) => c.ts > start);
     if (tail.length) byBranch.set(branch, tail);
     else byBranch.delete(branch);
@@ -9475,15 +9611,15 @@ function buildHistory(commits, calls, opts) {
       if (u.effort.calls || !u.lines_changed || !u.shipped_at || u.shipped_at >= transcriptsFrom.slice(0, 10)) continue;
       if (anyMarks && !u.ai_marked) continue;
       u.estimate = {
-        cost_usd: r22(u.lines_changed * rate.usd_per_line),
-        low_usd: r22(u.lines_changed * rate.low),
-        high_usd: r22(u.lines_changed * rate.high),
+        cost_usd: r23(u.lines_changed * rate.usd_per_line),
+        low_usd: r23(u.lines_changed * rate.low),
+        high_usd: r23(u.lines_changed * rate.high),
         basis: `${u.lines_changed} lines \xD7 $${rate.usd_per_line.toFixed(4)}/line (median of ${rate.basis_units} measured units in this repo; range is the 25th-75th percentile)`
       };
     }
   }
-  if (!transcriptsFrom) caveats.push("No Claude Code transcripts for this repo are on disk, so nothing is measured and nothing can be estimated.");
-  else caveats.push(`Transcripts reach back to ${transcriptsFrom.slice(0, 10)}. Claude Code deletes them after cleanupPeriodDays (default 30): raise it in ~/.claude/settings.json to keep more history.`);
+  if (!transcriptsFrom) caveats.push("No Claude Code transcripts or session cost files for this repo, so nothing is measured and nothing can be estimated.");
+  else caveats.push(`Measured cost reaches back to ${transcriptsFrom.slice(0, 10)}. Claude Code deletes local transcripts after cleanupPeriodDays (default 30): raise it in ~/.claude/settings.json to keep more history. Cloud sessions are measured from their cost files (written at each commit) and imported session records.`);
   if (!rate && transcriptsFrom) caveats.push(`Fewer than ${MIN_RATE_UNITS} measured units with ${MIN_RATE_LINES}+ changed lines, so older units are not estimated.`);
   if (rate && !anyMarks) caveats.push("No commit carries an AI co-author trailer, so estimates assume every older unit was agent-built. Treat them as an upper bound.");
   if (rate) caveats.push("Estimates assume older work cost what recent work costs per changed line. Lines are a weak proxy: a one-line fix can take an hour of agent time. Use them as a range, not a number.");
@@ -9503,10 +9639,10 @@ function buildHistory(commits, calls, opts) {
       measured: measured.length,
       estimated: estimated.length,
       unknown: units.length - measured.length - estimated.length,
-      measured_usd: r22(measured.reduce((s, u) => s + u.effort.cost_usd, 0)),
-      estimated_usd: r22(estimated.reduce((s, u) => s + u.estimate.cost_usd, 0)),
-      estimated_low_usd: r22(estimated.reduce((s, u) => s + u.estimate.low_usd, 0)),
-      estimated_high_usd: r22(estimated.reduce((s, u) => s + u.estimate.high_usd, 0)),
+      measured_usd: r23(measured.reduce((s, u) => s + u.effort.cost_usd, 0)),
+      estimated_usd: r23(estimated.reduce((s, u) => s + u.estimate.cost_usd, 0)),
+      estimated_low_usd: r23(estimated.reduce((s, u) => s + u.estimate.low_usd, 0)),
+      estimated_high_usd: r23(estimated.reduce((s, u) => s + u.estimate.high_usd, 0)),
       unassigned_main_calls: unassigned
     },
     caveats
@@ -9529,6 +9665,26 @@ function defaultRef(root) {
     return git(["rev-parse", "--abbrev-ref", "HEAD"]);
   } catch {
     return "HEAD";
+  }
+}
+function resolveRef(root, ref) {
+  const git = (args) => execFileSync2("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  const has = (r) => {
+    try {
+      git(["rev-parse", "--verify", "-q", `${r}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const remote = `origin/${ref}`;
+  if (ref.startsWith("origin/") || !has(remote)) return ref;
+  if (!has(ref)) return remote;
+  try {
+    git(["merge-base", "--is-ancestor", ref, remote]);
+    return remote;
+  } catch {
+    return ref;
   }
 }
 function readGit(root, ref, since) {
@@ -9600,7 +9756,7 @@ function actor(store, by) {
   }
   return userInfo().username;
 }
-function num2(v, name) {
+function num3(v, name) {
   if (v === void 0) return void 0;
   const n = Number(v);
   if (!Number.isFinite(n)) throw new UserError(`--${name} must be a number (got "${v}").`);
@@ -9628,7 +9784,7 @@ async function loadCalls(store) {
 async function refreshEffort(store, bet, calls) {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const all = calls ?? (await loadCalls(store)).calls;
-  const receipts = store.receipts();
+  const receipts = withClaims(store.receipts());
   const mine = [
     ...attribute(all.filter((c) => !receipts.has(c.session)), bet, store.repoPaths(), Date.parse(nowIso())),
     ...all.filter((c) => {
@@ -9671,7 +9827,8 @@ function claimedCall(r, bet, c, segs = segments(r, bet.id)) {
 function betForSession(store, session, calls) {
   const bets = store.bets();
   const r = store.receipts().get(session);
-  if (r) return bets.find((b) => b.id === currentBet(r)) ?? null;
+  const current = r ? currentBet(r) : null;
+  if (current) return bets.find((b) => b.id === current) ?? null;
   const linked = bets.filter((b) => b.links.sessions.includes(session));
   if (linked.length === 1) return linked[0];
   const branch = [...calls].reverse().find((c) => c.branch)?.branch ?? null;
@@ -9679,15 +9836,24 @@ function betForSession(store, session, calls) {
   const onBranch = bets.filter((b) => !b.decision && b.origin !== "retro" && b.links.branches.includes(branch));
   return onBranch.length === 1 ? onBranch[0] : null;
 }
+function commitTimes(root, since) {
+  if (!Number.isFinite(since)) return [];
+  try {
+    const out = execFileSync3("git", ["log", "--all", `--since=${new Date(since).toISOString()}`, "--format=%cI"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
+    return out.split("\n").filter(Boolean).map((d) => Date.parse(d)).filter((t) => !Number.isNaN(t));
+  } catch {
+    return [];
+  }
+}
 async function writeReceipt(store, bet, session, opts = {}) {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const { calls, found } = await sessionCalls(transcriptsDir(store.config()), session, opts.transcript);
   const prev = store.receipts().get(session);
   const was = prev ? currentBet(prev) : null;
-  const claimList = prev ? [...prev.claims] : [{ bet: bet.id, from: bet.effort_from }];
-  if (prev && was !== bet.id) {
-    if (!opts.claim) throw new Error(`session ${session} counts toward ${was}, not ${bet.id}`);
-    claimList.push({ bet: bet.id, from: nowIso() });
+  const claimList = prev ? [...prev.claims] : [];
+  if (bet && was !== bet.id) {
+    if (was && !opts.claim) throw new Error(`session ${session} counts toward ${was}, not ${bet.id}`);
+    claimList.push({ bet: bet.id, from: was ? nowIso() : bet.effort_from });
   }
   const draft = { session, claims: claimList };
   const effort = {};
@@ -9697,24 +9863,35 @@ async function writeReceipt(store, bet, session, opts = {}) {
       effort[id] = old;
       continue;
     }
-    const b = id === bet.id ? bet : store.bet(id);
+    const b = id === bet?.id ? bet : store.bet(id);
     const segs = segments(draft, id);
     let e = sessionEfforts(calls.filter((c) => claimedCall(draft, b, c, segs)), pricing, store.config().idle_gap_minutes)[session] ?? null;
     if (old && (!e || old.calls > e.calls)) e = old;
     effort[id] = e;
   }
+  const prevSpans = prev?.spans ?? [];
+  const after = spannedUntil(prevSpans);
+  const fresh = calls.filter((c) => c.ts > after && isUnder(c.cwd, store.repoPaths()));
+  const spans = [...prevSpans, ...newSpans(fresh, commitTimes(store.root, fresh[0]?.ts ?? NaN), pricing)];
+  const here = process.env.CLAUDE_CODE_SESSION_ID === session ? cloudId(process.env.CLAUDE_CODE_REMOTE_SESSION_ID) : null;
   const receipt = {
-    version: 2,
+    version: 3,
     session,
+    cloud_session: prev?.cloud_session ?? here,
     who: opts.who ?? prev?.who ?? whoAmI(),
     where: prev?.where ?? whereAmI(),
     branch: [...calls].reverse().find((c) => c.branch)?.branch ?? prev?.branch ?? null,
     updated_at: nowIso(),
     claims: claimList,
-    effort
+    effort,
+    spans,
+    record: prev?.record ?? null
   };
   const saved = store.saveReceipt(receipt);
-  return { receipt, found, moved: was && was !== bet.id ? was : null, ...saved };
+  return { receipt, found, moved: bet && was && was !== bet.id ? was : null, ...saved };
+}
+function spanCost(r) {
+  return r.spans.reduce((s, sp) => s + sp.cost_usd, 0);
 }
 function uncommittedReceipts(store) {
   try {
@@ -9766,16 +9943,18 @@ async function cmdCapture(args) {
     return;
   }
   if (!r) {
-    console.log(`This session (${session.slice(0, 8)}) isn't counted toward any bet. Run \`aikyu-bets claim <id>\` if it should be.`);
+    console.log(`This session (${session.slice(0, 8)}) has no calls in this repo yet, so there's nothing to record.`);
     return;
   }
-  const e = r.receipt.effort[currentBet(r.receipt)];
-  console.log(`${relative(process.cwd(), r.path)}: ${currentBet(r.receipt)}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
+  const bet = currentBet(r.receipt);
+  const e = bet ? r.receipt.effort[bet] : null;
+  const where = bet ? `${bet}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}` : `not on any bet, ${usd3(spanCost(r.receipt))} in this repo so far`;
+  console.log(`${relative(process.cwd(), r.path)}: ${where}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}${bet ? "" : " Run `aikyu-bets claim <id>` if it is for a bet."}`);
 }
 async function captureSession(store, session, transcript, stage) {
   const { calls } = await sessionCalls(transcriptsDir(store.config()), session, transcript);
   const bet = betForSession(store, session, calls);
-  if (!bet) return null;
+  if (!bet && !store.receipts().has(session) && !calls.some((c) => isUnder(c.cwd, store.repoPaths()))) return null;
   const r = await writeReceipt(store, bet, session, { transcript });
   let staged = false;
   if (stage) {
@@ -9794,22 +9973,30 @@ async function captureFromHook(stage) {
   const store = Store.open(typeof input.cwd === "string" ? input.cwd : process.cwd());
   const r = await captureSession(store, session, typeof input.transcript_path === "string" ? input.transcript_path : null, stage);
   if (!r || !r.staged) return;
-  const e = r.receipt.effort[currentBet(r.receipt)];
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${currentBet(r.receipt)} (${e ? usd3(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
+  const bet = currentBet(r.receipt);
+  const e = bet ? r.receipt.effort[bet] : null;
+  const what = bet ? `this session's agent cost toward bet ${bet} (${e ? usd3(e.cost_usd) : "$0"} so far)` : `this session's agent cost in this repo (${usd3(spanCost(r.receipt))} so far; it isn't on a bet)`;
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: ${what}, so it is committed with this work and \`aikyu-bets history\` can count it after this session ends. It is meant to be committed; leave it in.` } }));
+}
+async function loadSessionCosts(store, root, pricing) {
+  const paths = store ? store.repoPaths() : [root];
+  const transcriptCalls = (await loadCalls(store)).calls.filter((c) => isUnder(c.cwd, paths));
+  return sessionCosts(transcriptCalls, store ? store.receipts().values() : [], pricing, root, { who: whoAmI(), where: whereAmI() });
 }
 async function loadHistory(store, opts) {
   const root = store?.root ?? findRepoRoot();
   if (!root) throw new UserError("Run this inside a git repository.");
   const ref = opts.ref ?? defaultRef(root);
+  const rev = resolveRef(root, ref);
   let commits;
   try {
-    commits = readGit(root, ref, opts.since);
+    commits = readGit(root, rev, opts.since);
   } catch (e) {
     throw new UserError(`${e.message}. Pass --ref <branch> to name the branch features land on.`);
   }
   const { pricing } = loadPricing(store, PACKAGE_DIR);
-  const paths = store ? store.repoPaths() : [root];
-  const calls = (await loadCalls(store)).calls.filter((c) => isUnder(c.cwd, paths) && (!opts.since || c.ts >= Date.parse(opts.since)));
+  const sessions = await loadSessionCosts(store, root, pricing);
+  const calls = sessions.flatMap((x) => x.calls).filter((c) => !opts.since || c.ts >= Date.parse(opts.since));
   const betBranches = /* @__PURE__ */ new Map();
   for (const b of store?.bets() ?? []) for (const br of b.links.branches) betBranches.set(br, [...betBranches.get(br) ?? [], b.id]);
   const git = (args) => execFileSync3("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
@@ -9827,17 +10014,19 @@ async function loadHistory(store, opts) {
         }
       });
       if (!tip) continue;
-      git(["merge-base", "--is-ancestor", tip, ref]);
+      git(["merge-base", "--is-ancestor", tip, rev]);
       const own = git(["rev-list", `--since=${new Date(first).toISOString()}`, tip]).split("\n").filter(Boolean);
       if (own.length) fastForwarded.set(branch, new Set(own));
     } catch {
     }
   }
   const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches, fastForwarded });
+  const lumps = sessions.filter((x) => x.source === "session record" && x.calls.some((c) => !opts.since || c.ts >= Date.parse(opts.since)));
+  if (lumps.length) h.caveats.push(`${lumps.length} session(s) are counted from claude.ai's record: one total each, on the branch the session ended on. A session that worked on several branches or repos counts all of it there.`);
   for (const u of h.units) {
     if (u.shipped_at || !u.branch || fastForwarded.has(u.branch)) continue;
     try {
-      const stat = execFileSync3("git", ["diff", "--shortstat", `${ref}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
+      const stat = execFileSync3("git", ["diff", "--shortstat", `${rev}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
       const n = [...stat.matchAll(/(\d+) (?:insertions?|deletions?)/g)].reduce((t, m) => t + Number(m[1]), 0);
       u.lines_changed = n || null;
     } catch {
@@ -9876,14 +10065,14 @@ async function cmdHistory(args) {
     store = Store.open();
   } catch {
   }
-  const since = date(values.since, "since") ?? addDays(todayStr(), -(num2(values.days, "days") ?? 180));
+  const since = date(values.since, "since") ?? addDays(todayStr(), -(num3(values.days, "days") ?? 180));
   const h = await loadHistory(store, { since, ref: values.ref });
   if (values.json) {
     console.log(JSON.stringify(h, null, 2));
     return;
   }
   const shown = values.all ? h.units : h.units.filter((u) => u.effort.calls > 0 || u.estimate || (u.lines_changed ?? 0) >= 50);
-  const limit = num2(values.limit, "limit") ?? 40;
+  const limit = num3(values.limit, "limit") ?? 40;
   console.log(`What already shipped on ${h.ref} since ${since}, and what the agent spent on it (API-equivalent)
 `);
   if (!shown.length) console.log("Nothing found. Try --days 365, --ref <branch>, or --all.");
@@ -9899,7 +10088,7 @@ async function cmdHistory(args) {
   if (shown.length > limit) console.log(`... and ${shown.length - limit} more (--limit to show them)`);
   const t = h.totals;
   console.log(`
-${t.measured} unit(s) measured from transcripts: ${usd3(t.measured_usd)}.${t.estimated ? ` ${t.estimated} estimated: ~${usd3(t.estimated_usd)} (range ${usd3(t.estimated_low_usd)} to ${usd3(t.estimated_high_usd)}).` : ""} ${t.unknown} unknown.`);
+${t.measured} unit(s) measured: ${usd3(t.measured_usd)}.${t.estimated ? ` ${t.estimated} estimated: ~${usd3(t.estimated_usd)} (range ${usd3(t.estimated_low_usd)} to ${usd3(t.estimated_high_usd)}).` : ""} ${t.unknown} unknown.`);
   if (shown.some((u) => u.effort.method.includes("between"))) console.log("* includes calls made on the default branch before this commit (between commits).");
   if (h.rate) console.log(`Your rate in this repo: $${h.rate.usd_per_line}/changed line (median of ${h.rate.basis_units} measured units; middle half ${"$"}${h.rate.low} to ${"$"}${h.rate.high}).`);
   for (const c of h.caveats) console.log(`- ${c}`);
@@ -9907,6 +10096,142 @@ ${t.measured} unit(s) measured from transcripts: ${usd3(t.measured_usd)}.${t.est
 To review a shipped feature: group its units, then
   aikyu-bets open --retro --from <unit> [--from <unit> ...] --title ... --hypothesis "what it was meant to do" --metric ... --threshold ... --kill-at ... --guardrail ... --limit ...
 In Claude Code, say "backfill bets for this repo" and the skill groups units into features with you.`);
+}
+async function cmdSessions(args) {
+  const { values } = parseArgs({ args, options: { days: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" } } });
+  let store = null;
+  try {
+    store = Store.open();
+  } catch {
+  }
+  const root = store?.root ?? findRepoRoot();
+  if (!root) throw new UserError("Run this inside a git repository.");
+  const { pricing } = loadPricing(store, PACKAGE_DIR);
+  const days2 = num3(values.days, "days");
+  const since = days2 === void 0 ? null : addDays(todayStr(), -days2);
+  const all = (await loadSessionCosts(store, root, pricing)).filter((x) => !since || (x.last ?? "") >= since);
+  if (values.json) {
+    console.log(JSON.stringify(all.map(({ calls: _c, ...x }) => x), null, 2));
+    return;
+  }
+  const limit = num3(values.limit, "limit") ?? 60;
+  console.log(`Claude Code sessions that worked in this repo${since ? ` since ${since}` : ""}, and what each cost (API-equivalent)
+`);
+  if (!all.length) console.log("None found. Sessions on this machine are read from their transcripts; cloud sessions from .bets/effort/ (written at each commit by the aikyu-bets plugin, or by import-sessions).");
+  else console.log(table(["last active", "cost", "from", "who", "where", "branch", "session"], all.slice(0, limit).map((x) => [
+    (x.last ?? "").slice(0, 10),
+    usd3(x.cost_usd),
+    x.source,
+    x.who ?? "unknown",
+    x.where ?? "",
+    (x.branches.at(-1) ?? "-").slice(0, 34),
+    x.title ? x.title.length > 44 ? x.title.slice(0, 43) + "\u2026" : x.title : x.key.slice(0, 20)
+  ])));
+  if (all.length > limit) console.log(`... and ${all.length - limit} more (--limit to show them)`);
+  const total = all.reduce((t, x) => t + x.cost_usd, 0);
+  const by = (src) => all.filter((x) => x.source === src).length;
+  console.log(`
+${all.length} session(s): ${usd3(total)}. From transcripts: ${by("transcript")}; from cost files: ${by("cost file")}; from claude.ai session records: ${by("session record")}.`);
+  console.log("- Each session is counted once, from whichever source has the most cost. A session record covers every repo the session touched.");
+  console.log(`- Cloud sessions from before the plugin recorded them aren't here until imported. In Claude Code, say "import my cloud sessions for this repo".`);
+}
+function repoSlug(root) {
+  try {
+    const url = execFileSync3("git", ["remote", "get-url", "origin"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    const m = url.replace(/\.git$/, "").match(/[/:]([^/:]+)\/([^/:]+)$/);
+    return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+function importItemProblems(v, i) {
+  const at = `item ${i}`;
+  if (typeof v !== "object" || v === null) return [`${at} is not an object`];
+  const o = v;
+  const p = [];
+  if (typeof o.cloud_session !== "string" || !/^(session|cse)_/.test(o.cloud_session)) p.push(`${at}: cloud_session must be a claude.ai session id (session_\u2026)`);
+  for (const k of ["created_at", "updated_at"]) if (typeof o[k] !== "string" || Number.isNaN(Date.parse(o[k]))) p.push(`${at}: ${k} must be an ISO time`);
+  if (!Array.isArray(o.repos) || !o.repos.every((r) => typeof r === "string")) p.push(`${at}: repos must be a list of owner/name`);
+  const u = o.usage;
+  if (typeof u !== "object" || u === null) p.push(`${at}: usage is missing`);
+  else for (const k of ["cost_usd", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens"]) if (typeof u[k] !== "number" || !Number.isFinite(u[k]) || u[k] < 0) p.push(`${at}: usage.${k} must be a number >= 0`);
+  for (const k of ["transcript_session", "title", "branch", "model", "environment_kind"]) if (o[k] !== void 0 && o[k] !== null && typeof o[k] !== "string") p.push(`${at}: ${k} must be a string or null`);
+  return p;
+}
+async function cmdImportSessions(args) {
+  const { values } = parseArgs({ args, options: { file: { type: "string" }, who: { type: "string" }, repo: { type: "string" }, "dry-run": { type: "boolean" }, "no-titles": { type: "boolean" } } });
+  const store = Store.open();
+  const slug2 = (values.repo ?? repoSlug(store.root))?.toLowerCase() ?? null;
+  if (!values.file) {
+    console.log(`Usage: aikyu-bets import-sessions --file sessions.json [--who name] [--repo owner/name] [--no-titles] [--dry-run]
+This repo: ${slug2 ?? "unknown (no origin remote; pass --repo owner/name)"}
+The file is a JSON list, one item per claude.ai session, read with the claude-code-remote tools (get_session):
+  {"cloud_session": "session_\u2026", "transcript_session": null, "title": "\u2026", "created_at": "\u2026", "updated_at": "\u2026",
+   "environment_kind": "anthropic_cloud", "repos": ["owner/name"], "branch": "claude/\u2026", "model": "\u2026",
+   "usage": {"cost_usd": 0, "input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 0, "cache_read_tokens": 0}}
+In Claude Code, say "import my cloud sessions for this repo" and the skill reads them for you.`);
+    return;
+  }
+  if (!slug2) throw new UserError("This repo has no origin remote, so imported sessions can't be matched to it. Pass --repo owner/name.");
+  let items;
+  try {
+    items = JSON.parse(readFileSync3(values.file, "utf8"));
+  } catch (e) {
+    throw new UserError(`Could not read ${values.file}: ${e.message.split("\n")[0]}`);
+  }
+  if (!Array.isArray(items)) throw new UserError(`${values.file} must hold a JSON list.`);
+  const problems = items.flatMap((v, i) => importItemProblems(v, i));
+  if (problems.length) throw new UserError(`${values.file} has problems; nothing was imported:
+  ${problems.join("\n  ")}`);
+  const receipts = [...store.receipts().values()];
+  const rows = [];
+  const skipped = [];
+  let written = 0, total = 0;
+  for (const it of items) {
+    const cloud = cloudId(it.cloud_session);
+    if (!it.repos.some((r) => r.toLowerCase() === slug2)) {
+      skipped.push(`${it.title ?? cloud} (${it.repos.join(", ") || "no repo"})`);
+      continue;
+    }
+    const record = {
+      read_at: nowIso(),
+      title: values["no-titles"] ? null : it.title ?? null,
+      branch: it.branch ?? null,
+      from: new Date(it.created_at).toISOString(),
+      to: new Date(it.updated_at).toISOString(),
+      model: it.model ?? null,
+      cost_usd: it.usage.cost_usd,
+      input_tokens: it.usage.input_tokens,
+      output_tokens: it.usage.output_tokens,
+      cache_write_tokens: it.usage.cache_write_tokens,
+      cache_read_tokens: it.usage.cache_read_tokens
+    };
+    const prev = receipts.find((r) => r.cloud_session === cloud || it.transcript_session && r.session === it.transcript_session || r.session === cloud);
+    const keep = prev?.record && prev.record.cost_usd > record.cost_usd;
+    const receipt = prev ? { ...prev, cloud_session: cloud, record: keep ? prev.record : record, updated_at: nowIso() } : {
+      version: 3,
+      session: it.transcript_session ?? cloud,
+      cloud_session: cloud,
+      who: values.who ?? whoAmI(),
+      where: it.environment_kind === "bridge" ? "local" : "cloud",
+      branch: it.branch ?? null,
+      updated_at: nowIso(),
+      claims: [],
+      effort: {},
+      spans: [],
+      record
+    };
+    let changed = true;
+    if (!values["dry-run"]) changed = store.saveReceipt(receipt).changed;
+    if (changed) written++;
+    total += receipt.record.cost_usd;
+    rows.push([record.to.slice(0, 10), usd3(receipt.record.cost_usd), receipt.where, (record.branch ?? "-").slice(0, 34), (record.title ?? cloud).slice(0, 44), prev ? "updated" : "new"]);
+  }
+  if (rows.length) console.log(table(["last active", "cost", "where", "branch", "session", "file"], rows));
+  console.log(`
+${rows.length} session(s) for ${slug2}: ${usd3(total)} as claude.ai recorded it.${values["dry-run"] ? " Dry run: nothing written." : ` ${written} cost file(s) written in ${relative(process.cwd(), store.receiptsDir()) || "."}; commit them.`}`);
+  if (skipped.length) console.log(`Skipped ${skipped.length} session(s) for other repos: ${skipped.slice(0, 10).join("; ")}${skipped.length > 10 ? "; \u2026" : ""}`);
+  console.log("`aikyu-bets sessions` lists every session with its cost; `aikyu-bets history` puts them against what shipped.");
 }
 function cmdInit(args) {
   const { values } = parseArgs({ args, options: { owner: { type: "string" }, force: { type: "boolean" } } });
@@ -9988,7 +10313,7 @@ async function cmdOpen(args) {
   });
   const retro = !!values.retro;
   const demand = oneOf(values.stage ?? "build", STAGES, "stage") === "demand";
-  const agentBudget = num2(values["agent-budget"], "agent-budget") ?? null;
+  const agentBudget = num3(values["agent-budget"], "agent-budget") ?? null;
   if (agentBudget !== null && !(agentBudget > 0)) throw new UserError("--agent-budget must be above 0: what the feature is worth in agent spend, in USD.");
   if (agentBudget !== null && retro) throw new UserError("A retro bet has no agent budget: its work was done before the bet. Drop --agent-budget.");
   if (demand && retro) throw new UserError("A demand test runs before anything is built, so it can't be a retro bet.");
@@ -10013,21 +10338,21 @@ async function cmdOpen(args) {
   const hypothesis = need(values.hypothesis, `--hypothesis is required: "We believe <change> will cause <result> for <users>."`);
   const metric2 = demand ? DEMAND_METRIC : need(values.metric, "--metric is required: the one number that decides the bet (e.g. thank_you_rate_7d).");
   const direction = oneOf(values.direction ?? "increase", ["increase", "decrease"], "direction");
-  const threshold = need(num2(values.threshold, "threshold"), demand ? "--threshold is required: the lift over the control that counts as a win, e.g. 2 for twice the signups per dollar." : "--threshold is required: what value of the metric counts as a win?");
+  const threshold = need(num3(values.threshold, "threshold"), demand ? "--threshold is required: the lift over the control that counts as a win, e.g. 2 for twice the signups per dollar." : "--threshold is required: what value of the metric counts as a win?");
   if (demand && threshold <= 1) throw new UserError("A demand test's --threshold is a lift over the control, so it must be above 1 (e.g. 2 = twice the signups per dollar).");
-  const killAt = demand ? num2(values["kill-at"], "kill-at") ?? 1 : need(num2(values["kill-at"], "kill-at"), `--kill-at is required: the value of ${metric2} at which you'd remove the feature.`);
-  const budget = demand ? need(num2(values.budget, "budget"), "--budget is required for a demand test: the total ad spend for both arms, fixed before the ads run. `aikyu-bets budget --cpa <your cost per signup>` helps pick it.") : void 0;
+  const killAt = demand ? num3(values["kill-at"], "kill-at") ?? 1 : need(num3(values["kill-at"], "kill-at"), `--kill-at is required: the value of ${metric2} at which you'd remove the feature.`);
+  const budget = demand ? need(num3(values.budget, "budget"), "--budget is required for a demand test: the total ad spend for both arms, fixed before the ads run. `aikyu-bets budget --cpa <your cost per signup>` helps pick it.") : void 0;
   if (budget !== void 0 && !(budget > 0)) throw new UserError("--budget must be above 0.");
   const control = demand ? need(values.control?.trim() || void 0, "--control is required: what the control ad says (your current pitch), so the feature has something to beat.") : void 0;
-  const cpa = num2(values.cpa, "cpa");
+  const cpa = num3(values.cpa, "cpa");
   if (cpa !== void 0 && !(cpa > 0)) throw new UserError("--cpa must be above 0: what one signup costs today with your current ads.");
   const guardrail = demand ? DEMAND_GUARDRAIL : need(values.guardrail, "--guardrail is required: a metric that must not get worse.");
-  const limit = demand ? Math.round(budget * 1.1 * 100) / 100 : num2(values.limit, "limit");
-  const tolerance = demand ? void 0 : num2(values.tolerance, "tolerance");
+  const limit = demand ? Math.round(budget * 1.1 * 100) / 100 : num3(values.limit, "limit");
+  const tolerance = demand ? void 0 : num3(values.tolerance, "tolerance");
   if (limit === void 0 && tolerance === void 0) throw new UserError("Give the guardrail a --limit (absolute bound) or a --tolerance (e.g. 0.1 = may not get more than 10% worse than baseline).");
-  const window = num2(values.window, "window") ?? (demand ? 7 : cfg.default_window_days);
+  const window = num3(values.window, "window") ?? (demand ? 7 : cfg.default_window_days);
   const review = retro ? date(values.review, "review") ?? todayStr() : need(date(values.review, "review"), `--review YYYY-MM-DD is required: when will you read the result? Allow the ${window}-day window after launch.`);
-  const p = retro ? null : need(num2(values.p, "p"), "--p is required: your probability it hits, from 0.05 to 0.95.");
+  const p = retro ? null : need(num3(values.p, "p"), "--p is required: your probability it hits, from 0.05 to 0.95.");
   if (p !== null && (p < 0.05 || p > 0.95)) throw new UserError("--p must be between 0.05 and 0.95. Nobody is 0% or 100% sure.");
   if (!retro && review <= todayStr()) throw new UserError(`--review must be in the future (got ${review}).`);
   if (retro && review < todayStr()) throw new UserError(`--review can't be in the past (got ${review}). Today is fine: a retro bet can be reviewed straight away.`);
@@ -10308,9 +10633,9 @@ function cmdRecord(args) {
   const from = date(values.from, "from") ?? bet.live_at ?? todayStr();
   const ev = {
     metric: metric2,
-    value: need(num2(values.value, "value"), "--value is required."),
-    baseline: num2(values.baseline, "baseline") ?? null,
-    n: num2(values.n, "n") ?? null,
+    value: need(num3(values.value, "value"), "--value is required."),
+    baseline: num3(values.baseline, "baseline") ?? null,
+    n: num3(values.n, "n") ?? null,
     method,
     window: { from, to: date(values.to, "to") ?? todayStr() },
     caveats,
@@ -10325,15 +10650,15 @@ function cmdRecord(args) {
 }
 function cmdBudget(args) {
   const { values } = parseArgs({ args, options: { cpa: { type: "string" }, bar: { type: "string" }, lift: { type: "string" }, budget: { type: "string" }, power: { type: "string" }, json: { type: "boolean" } } });
-  const cpa = need(num2(values.cpa, "cpa"), "--cpa is required: what one signup costs you today with your current ads, in USD (spend \xF7 signups from a recent campaign).");
+  const cpa = need(num3(values.cpa, "cpa"), "--cpa is required: what one signup costs you today with your current ads, in USD (spend \xF7 signups from a recent campaign).");
   if (!(cpa > 0)) throw new UserError("--cpa must be above 0.");
-  const power = num2(values.power, "power") ?? 0.8;
+  const power = num3(values.power, "power") ?? 0.8;
   if (!(power > 0.5 && power < 1)) throw new UserError("--power is a probability between 0.5 and 1, e.g. 0.8.");
-  const bar = num2(values.bar, "bar") ?? 1.5;
+  const bar = num3(values.bar, "bar") ?? 1.5;
   if (!(bar > 1)) throw new UserError("--bar must be above 1: the smallest lift over the control worth building, e.g. 1.5.");
-  const lift = num2(values.lift, "lift");
+  const lift = num3(values.lift, "lift");
   if (lift !== void 0 && !(lift > bar)) throw new UserError(`--lift must be above the bar (${bar}\xD7): a real lift right at the bar reads as a hit only about half the time, however much you spend.`);
-  const budget = num2(values.budget, "budget");
+  const budget = num3(values.budget, "budget");
   const lifts = lift !== void 0 ? [lift] : [2, 3, 4].filter((l) => l > bar);
   const plans = lifts.map((l) => ({ lift: l, plan: plan({ control_cpa: cpa, lift: l, bar, power }) }));
   const detectable = budget !== void 0 ? detectableLift({ control_cpa: cpa, total_usd: budget, bar, power }) : null;
@@ -10369,7 +10694,7 @@ function cmdDemand(args) {
   if (bet.stage !== "demand") throw new UserError(`${bet.id} isn't a demand test. Use \`aikyu-bets record\` for its readings.`);
   if (bet.decision && bet.decision.value !== "extend") throw new UserError(`${bet.id} is decided (${bet.decision.value}).`);
   const whole = (v, name, required) => {
-    const n = num2(v, name);
+    const n = num3(v, name);
     if (n === void 0) {
       if (required) throw new UserError(`--${name} is required: totals so far, from the ad platform and your analytics.`);
       return null;
@@ -10378,7 +10703,7 @@ function cmdDemand(args) {
     return n;
   };
   const money = (v, name) => {
-    const n = need(num2(v, name), `--${name} is required: ad spend so far for that arm, in USD.`);
+    const n = need(num3(v, name), `--${name} is required: ad spend so far for that arm, in USD.`);
     if (!(n > 0)) throw new UserError(`--${name} must be above 0.`);
     return n;
   };
@@ -10511,7 +10836,7 @@ async function cmdDecide(args) {
   const last = bet.reviews.at(-1);
   if (!last) throw new UserError(`Review ${bet.id} first (\`aikyu-bets review ${bet.id}\`), so the decision sits next to the evidence.`);
   const by = actor(store, values.by);
-  const hours = num2(values["human-hours"], "human-hours") ?? null;
+  const hours = num3(values["human-hours"], "human-hours") ?? null;
   const reviewPath = join3(store.root, last.file);
   if (value === "extend") {
     const newDate = need(date(values.review, "review"), "extend needs --review YYYY-MM-DD, the new review date.");
@@ -10596,7 +10921,7 @@ function cmdAiPredict(args) {
   if (bet.origin === "retro") throw new UserError(`${bet.id} is a retro bet: the feature has shipped, so a forecast now could see the answer. Retro bets have no forecasts.`);
   if (bet.ai_prediction) throw new UserError(`${bet.id} already has an AI forecast. Forecasts are recorded once.`);
   if (bet.status !== "open" && bet.status !== "draft") throw new UserError(`${bet.id} is ${bet.status}. A forecast made after launch isn't a forecast; the AI's prediction has to be recorded before \`aikyu-bets live\`.`);
-  const p = need(num2(values.p, "p"), "--p is required: the AI's probability, 0.05 to 0.95.");
+  const p = need(num3(values.p, "p"), "--p is required: the AI's probability, 0.05 to 0.95.");
   if (p < 0.05 || p > 0.95) throw new UserError("--p must be between 0.05 and 0.95.");
   const model = need(values.model, "--model is required: which model made this forecast (its model id).");
   bet.ai_prediction = { p, model, rationale: values.why ?? null, at: nowIso() };
@@ -10793,7 +11118,7 @@ function cmdSimilar(args) {
   const query = positionals.join(" ").trim();
   if (!query) throw new UserError('Usage: aikyu-bets similar "<the idea, in a sentence>" [--json] [--limit 5]');
   const store = Store.open();
-  const found = similarBets(query, store.bets(), { limit: num2(values.limit, "limit") ?? 5 });
+  const found = similarBets(query, store.bets(), { limit: num3(values.limit, "limit") ?? 5 });
   const view = (m) => ({
     id: m.bet.id,
     title: m.bet.title,
@@ -10825,7 +11150,7 @@ function cmdSimilar(args) {
 async function cmdAnchor(args) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { days: { type: "string" }, "work-days": { type: "string" }, json: { type: "boolean" } } });
   const idea = positionals.join(" ").trim();
-  const workDays = num2(values["work-days"], "work-days");
+  const workDays = num3(values["work-days"], "work-days");
   if (workDays !== void 0 && !(workDays > 0)) throw new UserError("--work-days must be above 0: how many active days of agent work you expect.");
   let store = null;
   try {
@@ -10835,7 +11160,7 @@ async function cmdAnchor(args) {
   const bets = store ? store.bets() : [];
   const cost = (b) => totals(b.effort.sessions).cost_usd;
   const decided = spread(bets.filter((b) => b.decided_at && b.stage !== "demand").map(cost));
-  const days2 = num2(values.days, "days") ?? 180;
+  const days2 = num3(values.days, "days") ?? 180;
   let shipped = null;
   try {
     const since = addDays(todayStr(), -days2);
@@ -10885,7 +11210,7 @@ async function cmdAnchor(args) {
 }
 async function cmdSpend(args) {
   const { values } = parseArgs({ args, options: { days: { type: "string" }, all: { type: "boolean" }, json: { type: "boolean" }, limit: { type: "string" } } });
-  const days2 = num2(values.days, "days") ?? 30;
+  const days2 = num3(values.days, "days") ?? 30;
   const root = findRepoRoot();
   let store = null;
   try {
@@ -10924,7 +11249,7 @@ async function cmdSpend(args) {
     console.log(`No Claude Code activity in the last ${days2} days ${values.all ? "" : `under ${paths.join(", ") || "this folder"} (try --all)`}.`);
     return;
   }
-  const limit = num2(values.limit, "limit") ?? 15;
+  const limit = num3(values.limit, "limit") ?? 15;
   console.log(`Agent spend, last ${days2} days, ${values.all ? "all projects" : `this repo`} (API-equivalent)
 `);
   console.log(table([values.all ? "project  branch" : "branch", "cost", "tokens", "active min", "sessions", "bet"], rows.slice(0, limit).map((r) => [
@@ -10986,6 +11311,7 @@ async function cmdDoctor() {
     }
     try {
       const receipts = store.receipts();
+      if (store.newerReceipts.length) warn(`${store.newerReceipts.length} session cost file(s) were written by a newer aikyu-bets and are skipped: update the plugin.`);
       const orphans = [...receipts.values()].flatMap((r) => [...new Set(r.claims.map((c) => c.bet))].filter((id) => !store.hasBet(id)).map((id) => `${receiptFileName(r.session)} \u2192 ${id}`));
       if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.join(", ")}. That cost isn't counted.`);
       else if (receipts.size) ok(`${receipts.size} session cost file(s) valid`);
@@ -11052,6 +11378,8 @@ Over time          report \xB7 list \xB7 show \xB7 doctor
                  Test interest with ads before building: feature ads vs your current pitch, same budget
   aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD   Running totals
   aikyu-bets history [--days 180] [--ref main] [--all] [--json]   What already shipped and what it cost. Works before init.
+  aikyu-bets sessions [--days N] [--json]   Every Claude Code session that worked in this repo, and what each cost
+  aikyu-bets import-sessions --file F [--who name] [--no-titles] [--dry-run]   Record cloud sessions' cost from claude.ai's session records
   aikyu-bets open --retro --from <unit> [--from <unit>] [--shipped YYYY-MM-DD] [--review YYYY-MM-DD] --title ... (no --p)
                  Backfill a bet for a feature that already shipped, to review whether it earns its keep.
   aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction or why)
@@ -11132,6 +11460,12 @@ async function main(argv) {
         return 0;
       case "history":
         await cmdHistory(rest);
+        return 0;
+      case "sessions":
+        await cmdSessions(rest);
+        return 0;
+      case "import-sessions":
+        await cmdImportSessions(rest);
         return 0;
       case "doc":
         await cmdDoc(rest);

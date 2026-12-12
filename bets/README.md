@@ -395,8 +395,8 @@ agent work went in. The budget is for you: Claude isn't told it while it works.
 
 ## Many sessions, machines and people
 
-Each Claude Code session that works on a bet keeps its agent cost in its own small file,
-`.bets/effort/<session-id>.json`, committed with the work. Only that session writes the file, so
+Each Claude Code session that works in the repo keeps its agent cost in its own small file,
+`.bets/effort/<session-id>.json`, committed with the work, whether or not it's on a bet. Only that session writes the file, so
 git merges any number of them without conflicts: your laptop, your cloud sessions and your
 teammates'. Everything that reads a bet adds them up, and counts each session once.
 
@@ -416,7 +416,19 @@ the container when the session ends. So just before each `git commit`, the plugi
 session's cost file and stages it, and the cost travels with the work. Nothing needs installing in
 the cloud: the plugin carries its own copy of the CLI.
 
-`show` and `report` then split agent spend by person and by environment:
+`aikyu-bets sessions` lists every session that worked in the repo and what it cost, on a bet or
+not: from this machine's transcripts, from the cost files sessions committed, and from imported
+claude.ai records. Each session is counted once, from whichever of those knows the most.
+`history` puts the same cost against what shipped.
+
+Cloud sessions from before the plugin recorded them left no transcript and no cost file. claude.ai
+still keeps each session's totals, and a Claude Code cloud session can read them. Say *"import my
+cloud sessions for this repo"*: the skill finds the sessions that worked in this repo and
+`aikyu-bets import-sessions` writes their totals into `.bets/effort/`. A claude.ai record is one
+total per session, counted on the branch the session ended on, and it covers every repo the
+session touched. Sessions deleted from claude.ai are gone.
+
+`show` and `report` split agent spend by person and by environment:
 
 ```text
 By person: unknown $1.20 (1 session) · Dana $0.60 (1 session) · Sam $0.40 (1 session)
@@ -481,6 +493,8 @@ skill will run the queries and record the results for you.
 |---|---|
 | `aikyu-bets spend [--days 30] [--all]` | Agent spend by branch, from local transcripts. Works before `init`. |
 | `aikyu-bets history [--days 180] [--ref main] [--all] [--json]` | What already shipped on the default branch, and what the agent spent on it. Works before `init`. |
+| `aikyu-bets sessions [--days N] [--json]` | Every Claude Code session that worked in this repo, bet or not, and what each cost, counted once |
+| `aikyu-bets import-sessions --file F [--who name] [--no-titles] [--dry-run]` | Writes cloud sessions' totals, as claude.ai recorded them, into `.bets/effort/`. The skill reads the records for you |
 | `aikyu-bets init` | Creates `.bets/` with `config.yaml`, `policy.yaml`, `pricing.yaml` |
 | `aikyu-bets open --title … --hypothesis … --why … --evidence observed\|assumed --metric … --threshold … --kill-at … --guardrail … (--limit … \| --tolerance …) --review YYYY-MM-DD --p 0.6 --policy-ok ids` | Opens a bet and links the current branch. Optional: `--agent-budget USD`, `--premortem`, `--riskiest`, `--sharpened`, `--challenge` (up to 5) |
 | `aikyu-bets open --retro --from <unit> [--from <unit>] … (no --p)` | Backfills a bet for a shipped feature, with its measured (and estimated) cost frozen in |
@@ -598,7 +612,7 @@ you really are. That's the number to watch.
 | | |
 |---|---|
 | **Reads** | `~/.claude/projects/**/*.jsonl` (read-only, line by line): token counts, timestamps, session ids, branch, working directory, model. Never message content. For `history`, also `git log` of the default branch (subjects, dates, line counts, trailers). |
-| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates (in `effort/`, one file per session, with who ran it and where), reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. `.gitattributes` lets git merge that log when several people add to it at once. |
+| **Stores in your repo** (`.bets/`, committed) | Bets, readings (aggregates only, never user-level rows), per-session effort aggregates (in `effort/`, one file per session, with who ran it and where, its cost by branch between commits, and for imported sessions claude.ai's totals and the session's title), reviews, decisions, feature records, and `events.jsonl`, an append-only log of every action and who took it. `.gitattributes` lets git merge that log when several people add to it at once. |
 | **Stores on your machine** | `~/.aikyu/bets-cache/`: per-transcript call summaries, so repeated runs are fast, and which feature notes the hook already showed in each session (pruned after a week). Delete it any time. |
 | **Network** | None. It makes no network calls at all. |
 | **Secrets** | Never in `.bets/`. `aikyu-bets doctor` warns if anything there looks like a key. |
@@ -623,6 +637,9 @@ you really are. That's the number to watch.
   Code changes it, `aikyu-bets doctor` is the first place it will show.
 - **Effort is Claude Code only**, from sessions linked or claimed for the bet. Your own time is
   self-reported at decision. Cloud sessions' cost counts only once it's committed and pushed.
+  Work after a session's last commit counts only if you import its claude.ai record.
+- **Imported sessions are one total each.** claude.ai's record can't say which branch or repo
+  each call was for, so the whole session counts on the branch it ended on.
 - **Demand tests measure interest, and the ad too.** A great ad for a weak feature wins. Judging
   all versions together helps; the demand → build table tells you if it's working. Ad platforms
   also steer each ad to whoever clicks, so two ad sets can reach different people: use the

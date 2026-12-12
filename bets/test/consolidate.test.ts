@@ -22,7 +22,7 @@ const eff = (calls: number, cost: number): SessionEffort => ({
   first: "2026-12-02T10:00:00.000Z", last: "2026-12-02T11:00:00.000Z", models: ["model-a"], unpriced_models: [],
 });
 const receipt = (session: string, bet: string, e: SessionEffort | null, who: string | null = "Sam", where = "cloud"): Receipt =>
-  ({ version: 2, session, who, where, branch: null, updated_at: "2026-12-03T00:00:00.000Z", claims: [{ bet, from: "2026-12-01T00:00:00.000Z" }], effort: { [bet]: e } });
+  ({ version: 3, session, cloud_session: null, who, where, branch: null, updated_at: "2026-12-03T00:00:00.000Z", claims: [{ bet, from: "2026-12-01T00:00:00.000Z" }], effort: { [bet]: e }, spans: [], record: null });
 
 test("cost files: the bigger copy wins, another bet's claim removes the session, YAML keeps only what they lack", () => {
   const rs = new Map([["s1", receipt("s1", "x", eff(5, 1))], ["s2", receipt("s2", "y", eff(2, 0.5))], ["s4", receipt("s4", "x", null)]]);
@@ -38,7 +38,7 @@ test("cost files: the bigger copy wins, another bet's claim removes the session,
   assert.deepEqual(Object.keys(withoutReceipted("x", got, rs)).sort(), ["s3", "s4"]);
   const by = effortBy(Object.entries({ a: { ...eff(1, 1), who: "Sam" }, b: { ...eff(1, 2), who: null }, c: eff(1, 0.5) }), "who");
   assert.deepEqual(by.map((g) => [g.name, g.cost_usd]), [["unknown", 2], ["Sam", 1], [null, 0.5]]);
-  assert.deepEqual(receiptProblems({ ...receipt("s", "x", eff(1, 1)), version: 3 }), ["version must be 1 or 2"]);
+  assert.deepEqual(receiptProblems({ ...receipt("s", "x", eff(1, 1)), version: 4 }), ["version must be 1, 2 or 3"]);
   assert.deepEqual(receiptProblems(receipt("s", "x", null, null)), []);
   assert.deepEqual(receiptProblems({ ...receipt("s", "x", null), claims: [{ bet: "x", from: "2026-12-02T00:00:00Z" }, { bet: "y", from: "2026-12-01T00:00:00Z" }] }), ["claims[1] is earlier than the claim before it"]);
 });
@@ -47,7 +47,7 @@ test("cost files: a version 1 file reads as one claim; a session moves between b
   const v1 = { version: 1, session: "s", bet: "x", who: "Sam", where: "local", branch: null, updated_at: "2026-12-03T00:00:00.000Z", effort: eff(2, 0.4) };
   assert.deepEqual(receiptProblems(v1), []);
   const r1 = asReceipt(v1);
-  assert.equal(r1.version, 2);
+  assert.equal(r1.version, 3);
   assert.equal(currentBet(r1), "x");
   assert.deepEqual(segments(r1, "x"), [[0, Infinity]]);
   assert.equal(applyReceipts("x", {}, new Map([["s", r1]])).s!.calls, 2);
@@ -132,7 +132,7 @@ test("three sessions, two people, laptop and cloud: one bet, one total, no merge
   // Cloud 1: Sam's session says which bet it is for.
   const c1Env = { AIKYU_BETS_TRANSCRIPTS: tx("c1"), CLAUDE_CODE_REMOTE: "true", AIKYU_BETS_WHO: "Sam" };
   assert.match(cli(c1, ["claim", "search", "--session", "sess-b"], c1Env), /now counts toward search: \$0\.40/);
-  // Cloud 2: nobody claimed it and its branch isn't linked, so a commit doesn't capture anything...
+  // Cloud 2: nobody claimed it, its branch isn't linked, and its calls ran outside this clone, so a commit records nothing...
   const commitHook = (cwd: string, session: string, path: string, env: Record<string, string>) => {
     const r = spawnSync(process.execPath, [HOOK], {
       cwd, encoding: "utf8", env: { ...BASE_ENV, AIKYU_HOME: home, AIKYU_BETS_TODAY: "2026-12-03", AIKYU_BETS_NO_CACHE: "1", ...env },

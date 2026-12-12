@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { homedir, userInfo } from "node:os";
 import YAML from "yaml";
 
-import type { Bet, Direction, Evidence, MetricKind, Method } from "./model/types.js";
+import type { Bet, Direction, Evidence, MetricKind, Method, Pricing } from "./model/types.js";
 import { DECISIONS, EVIDENCE, METHODS, REASONING_HELD, STAGES, STATUSES, ValidationError, validateBet } from "./model/validate.js";
 import { DEMAND_GUARDRAIL, DEMAND_METRIC, DEMAND_SPENT_SHARE, adSpend } from "./demand/bet.js";
 import { detectableLift, liftOf, plan as demandPlan } from "./demand/demand.js";
@@ -19,7 +19,9 @@ import { RECORD_RULES, RECORD_SECTIONS, checkRecord, templateRecord, type Record
 import { contextNote, featuresForPath, similarBets, type SimilarBet } from "./record/lookup.js";
 import { Store, UserError, currentBranch, findRepoRoot, aikyuHome, loadPricing, transcriptsDir } from "./store/store.js";
 import { ClaudeCodeSource, sessionCalls, type ApiCall } from "./effort/claude-code.js";
-import { currentBet, effortBy, inSegments, receiptFileName, segments, type Receipt } from "./effort/receipts.js";
+import { cloudId, currentBet, effortBy, inSegments, receiptFileName, segments, withClaims, type Receipt } from "./effort/receipts.js";
+import { newSpans, spannedUntil } from "./effort/spans.js";
+import { sessionCosts, type CostSource, type SessionCost } from "./history/sessions.js";
 import { PUBLISHED_RATE, budgetLine, budgetUsed, rateOf, spread, spreadLine, type Rate, type Spread } from "./effort/budget.js";
 import { EFFORT_CAVEAT, NEVER_AUTO_BRANCHES, attribute, isUnder, mergeSnapshot, sessionEfforts, totals, type EffortTotals } from "./effort/rollup.js";
 import { addDays, evaluate, recommend } from "./review/evaluate.js";
@@ -27,7 +29,7 @@ import { KILL_CHECKLIST, checkMemoNumbers, templateMemo } from "./review/memo.js
 import { aiRevealed, buildReport } from "./report/calibration.js";
 import { effortLine, int, pct, renderReport, table, usd } from "./report/render.js";
 import { renderHtml } from "./report/html.js";
-import { buildHistory, defaultRef, readGit, type History } from "./history/history.js";
+import { buildHistory, defaultRef, readGit, resolveRef, type History } from "./history/history.js";
 import { checkPolicy, sensitiveMatches } from "./policy/check.js";
 
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -88,8 +90,8 @@ async function loadCalls(store: Store | null): Promise<{ calls: ApiCall[]; dir: 
 async function refreshEffort(store: Store, bet: Bet, calls?: ApiCall[]): Promise<EffortTotals> {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const all = calls ?? (await loadCalls(store)).calls;
-  const receipts = store.receipts();
-  // A session with a cost file counts only inside its claims of this bet; the rest by branch and link.
+  const receipts = withClaims(store.receipts());
+  // A session whose cost file claims bets counts only inside its claims of this bet; the rest by branch and link.
   const mine = [
     ...attribute(all.filter((c) => !receipts.has(c.session)), bet, store.repoPaths(), Date.parse(nowIso())),
     ...all.filter((c) => { const r = receipts.get(c.session); return !!r && claimedCall(r, bet, c); }),
@@ -136,7 +138,8 @@ function claimedCall(r: Receipt, bet: Bet, c: ApiCall, segs = segments(r, bet.id
 function betForSession(store: Store, session: string, calls: ApiCall[]): Bet | null {
   const bets = store.bets();
   const r = store.receipts().get(session);
-  if (r) return bets.find((b) => b.id === currentBet(r)) ?? null;
+  const current = r ? currentBet(r) : null;
+  if (current) return bets.find((b) => b.id === current) ?? null;
   const linked = bets.filter((b) => b.links.sessions.includes(session));
   if (linked.length === 1) return linked[0]!;
   const branch = [...calls].reverse().find((c) => c.branch)?.branch ?? null;
@@ -145,20 +148,31 @@ function betForSession(store: Store, session: string, calls: ApiCall[]): Bet | n
   return onBranch.length === 1 ? onBranch[0]! : null;
 }
 
+/** Commit times in the repo since a moment, all branches: where a session's spans are cut. */
+function commitTimes(root: string, since: number): number[] {
+  if (!Number.isFinite(since)) return [];
+  try {
+    const out = execFileSync("git", ["log", "--all", `--since=${new Date(since).toISOString()}`, "--format=%cI"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
+    return out.split("\n").filter(Boolean).map((d) => Date.parse(d)).filter((t) => !Number.isNaN(t));
+  } catch { return []; }
+}
+
 /**
- * Measure one session from its transcript and write its cost file. With `claim`, the session counts
- * toward the bet from now on (from the bet's start, if this is the session's first claim); earlier
- * calls stay with the bet they were claimed for. Every claimed bet's share is re-measured.
+ * Measure one session from its transcript and write its cost file. Its new calls in this repo are
+ * added as spans, whatever bet it is on, so `history` can count them once the transcript is gone.
+ * With a bet: with `claim`, the session counts toward it from now on (from the bet's start, if this
+ * is the session's first claim); earlier calls stay with the bet they were claimed for. Every
+ * claimed bet's share is re-measured.
  */
-async function writeReceipt(store: Store, bet: Bet, session: string, opts: { transcript?: string | null; who?: string; claim?: boolean } = {}) {
+async function writeReceipt(store: Store, bet: Bet | null, session: string, opts: { transcript?: string | null; who?: string; claim?: boolean } = {}) {
   const { pricing } = loadPricing(store, PACKAGE_DIR);
   const { calls, found } = await sessionCalls(transcriptsDir(store.config()), session, opts.transcript);
   const prev = store.receipts().get(session);
   const was = prev ? currentBet(prev) : null;
-  const claimList = prev ? [...prev.claims] : [{ bet: bet.id, from: bet.effort_from }];
-  if (prev && was !== bet.id) {
-    if (!opts.claim) throw new Error(`session ${session} counts toward ${was}, not ${bet.id}`);
-    claimList.push({ bet: bet.id, from: nowIso() });
+  const claimList = prev ? [...prev.claims] : [];
+  if (bet && was !== bet.id) {
+    if (was && !opts.claim) throw new Error(`session ${session} counts toward ${was}, not ${bet.id}`);
+    claimList.push({ bet: bet.id, from: was ? nowIso() : bet.effort_from });
   }
   const draft = { session, claims: claimList } as Receipt;
   const effort: Record<string, import("./model/types.js").SessionEffort | null> = {};
@@ -166,24 +180,38 @@ async function writeReceipt(store: Store, bet: Bet, session: string, opts: { tra
     const old = prev?.effort[id] ?? null;
     // A bet that no longer exists keeps what was recorded; doctor reports it.
     if (!store.hasBet(id)) { effort[id] = old; continue; }
-    const b = id === bet.id ? bet : store.bet(id);
+    const b = id === bet?.id ? bet : store.bet(id);
     const segs = segments(draft, id);
     let e = sessionEfforts(calls.filter((c) => claimedCall(draft, b, c, segs)), pricing, store.config().idle_gap_minutes)[session] ?? null;
     // A transcript only grows; a smaller or missing one means this isn't the machine the session ran on.
     if (old && (!e || old.calls > e.calls)) e = old;
     effort[id] = e;
   }
+  const prevSpans = prev?.spans ?? [];
+  const after = spannedUntil(prevSpans);
+  const fresh = calls.filter((c) => c.ts > after && isUnder(c.cwd, store.repoPaths()));
+  const spans = [...prevSpans, ...newSpans(fresh, commitTimes(store.root, fresh[0]?.ts ?? NaN), pricing)];
+  // The claude.ai id is known only inside the session itself.
+  const here = process.env.CLAUDE_CODE_SESSION_ID === session ? cloudId(process.env.CLAUDE_CODE_REMOTE_SESSION_ID) : null;
   const receipt: Receipt = {
-    version: 2, session,
+    version: 3, session,
+    cloud_session: prev?.cloud_session ?? here,
     who: opts.who ?? prev?.who ?? whoAmI(),
     where: prev?.where ?? whereAmI(),
     branch: [...calls].reverse().find((c) => c.branch)?.branch ?? prev?.branch ?? null,
     updated_at: nowIso(),
     claims: claimList,
     effort,
+    spans,
+    record: prev?.record ?? null,
   };
   const saved = store.saveReceipt(receipt);
-  return { receipt, found, moved: was && was !== bet.id ? was : null, ...saved };
+  return { receipt, found, moved: bet && was && was !== bet.id ? was : null, ...saved };
+}
+
+/** A session's cost in this repo so far, as its cost file knows it. */
+function spanCost(r: Receipt): number {
+  return r.spans.reduce((s, sp) => s + sp.cost_usd, 0);
 }
 
 /** Cost files in .bets/effort/ that git doesn't have yet. Empty if git can't tell. */
@@ -232,15 +260,18 @@ async function cmdCapture(args: Args): Promise<void> {
   if (!session) throw new UserError("No session id here. Run this inside a Claude Code session, or pass --session <id>.");
   const r = await captureSession(store, session, values.transcript ?? null, !!values.stage);
   if (values.json) { console.log(JSON.stringify(r ? { bet: currentBet(r.receipt), file: relative(store.root, r.path), changed: r.changed, staged: r.staged, receipt: r.receipt } : { bet: null }, null, 2)); return; }
-  if (!r) { console.log(`This session (${session.slice(0, 8)}) isn't counted toward any bet. Run \`aikyu-bets claim <id>\` if it should be.`); return; }
-  const e = r.receipt.effort[currentBet(r.receipt)];
-  console.log(`${relative(process.cwd(), r.path)}: ${currentBet(r.receipt)}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}`);
+  if (!r) { console.log(`This session (${session.slice(0, 8)}) has no calls in this repo yet, so there's nothing to record.`); return; }
+  const bet = currentBet(r.receipt);
+  const e = bet ? r.receipt.effort[bet] : null;
+  const where = bet ? `${bet}, ${e ? effortLine(totals({ [session]: e })) : "no calls yet"}` : `not on any bet, ${usd(spanCost(r.receipt))} in this repo so far`;
+  console.log(`${relative(process.cwd(), r.path)}: ${where}${r.changed ? "" : " (unchanged)"}${r.staged ? ". Staged for the next commit." : "."}${bet ? "" : " Run `aikyu-bets claim <id>` if it is for a bet."}`);
 }
 
 async function captureSession(store: Store, session: string, transcript: string | null, stage: boolean) {
   const { calls } = await sessionCalls(transcriptsDir(store.config()), session, transcript);
   const bet = betForSession(store, session, calls);
-  if (!bet) return null;
+  // Nothing to record: no bet, no cost file yet, and no calls in this repo.
+  if (!bet && !store.receipts().has(session) && !calls.some((c) => isUnder(c.cwd, store.repoPaths()))) return null;
   const r = await writeReceipt(store, bet, session, { transcript });
   let staged = false;
   if (stage) {
@@ -257,21 +288,32 @@ async function captureFromHook(stage: boolean): Promise<void> {
   const store = Store.open(typeof input.cwd === "string" ? input.cwd : process.cwd());
   const r = await captureSession(store, session, typeof input.transcript_path === "string" ? input.transcript_path : null, stage);
   if (!r || !r.staged) return;
-  const e = r.receipt.effort[currentBet(r.receipt)];
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: this session's agent cost toward bet ${currentBet(r.receipt)} (${e ? usd(e.cost_usd) : "$0"} so far), so it is committed with this work. It is meant to be committed; leave it in.` } }));
+  const bet = currentBet(r.receipt);
+  const e = bet ? r.receipt.effort[bet] : null;
+  const what = bet ? `this session's agent cost toward bet ${bet} (${e ? usd(e.cost_usd) : "$0"} so far)` : `this session's agent cost in this repo (${usd(spanCost(r.receipt))} so far; it isn't on a bet)`;
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `aikyu-bets staged ${relative(store.root, r.path)}: ${what}, so it is committed with this work and \`aikyu-bets history\` can count it after this session ends. It is meant to be committed; leave it in.` } }));
 }
 
 // ---------- history (backfill) ----------
+
+/** Every session that worked in this repo, from transcripts on this machine and the repo's cost files, each counted once. */
+async function loadSessionCosts(store: Store | null, root: string, pricing: Pricing): Promise<SessionCost[]> {
+  const paths = store ? store.repoPaths() : [root];
+  const transcriptCalls = (await loadCalls(store)).calls.filter((c) => isUnder(c.cwd, paths));
+  return sessionCosts(transcriptCalls, store ? store.receipts().values() : [], pricing, root, { who: whoAmI(), where: whereAmI() });
+}
 
 async function loadHistory(store: Store | null, opts: { since: string | null; ref?: string }): Promise<History> {
   const root = store?.root ?? findRepoRoot();
   if (!root) throw new UserError("Run this inside a git repository.");
   const ref = opts.ref ?? defaultRef(root);
+  // Transcripts name the branch (main); git reads whichever of main and origin/main is newer.
+  const rev = resolveRef(root, ref);
   let commits;
-  try { commits = readGit(root, ref, opts.since); } catch (e) { throw new UserError(`${(e as Error).message}. Pass --ref <branch> to name the branch features land on.`); }
+  try { commits = readGit(root, rev, opts.since); } catch (e) { throw new UserError(`${(e as Error).message}. Pass --ref <branch> to name the branch features land on.`); }
   const { pricing } = loadPricing(store, PACKAGE_DIR);
-  const paths = store ? store.repoPaths() : [root];
-  const calls = (await loadCalls(store)).calls.filter((c) => isUnder(c.cwd, paths) && (!opts.since || c.ts >= Date.parse(opts.since)));
+  const sessions = await loadSessionCosts(store, root, pricing);
+  const calls = sessions.flatMap((x) => x.calls).filter((c) => !opts.since || c.ts >= Date.parse(opts.since));
   const betBranches = new Map<string, string[]>();
   for (const b of store?.bets() ?? []) for (const br of b.links.branches) betBranches.set(br, [...(betBranches.get(br) ?? []), b.id]);
   // Branches fast-forwarded into the default branch, as cloud sessions' branches often are: no merge
@@ -285,17 +327,19 @@ async function loadHistory(store: Store | null, opts: { since: string | null; re
     try {
       const tip = [branch, `origin/${branch}`].find((r) => { try { git(["rev-parse", "--verify", "-q", `${r}^{commit}`]); return true; } catch { return false; } });
       if (!tip) continue;
-      git(["merge-base", "--is-ancestor", tip, ref]);
+      git(["merge-base", "--is-ancestor", tip, rev]);
       const own = git(["rev-list", `--since=${new Date(first).toISOString()}`, tip]).split("\n").filter(Boolean);
       if (own.length) fastForwarded.set(branch, new Set(own));
     } catch { /* not on the default branch */ }
   }
   const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches, fastForwarded });
+  const lumps = sessions.filter((x) => x.source === "session record" && x.calls.some((c) => !opts.since || c.ts >= Date.parse(opts.since)));
+  if (lumps.length) h.caveats.push(`${lumps.length} session(s) are counted from claude.ai's record: one total each, on the branch the session ended on. A session that worked on several branches or repos counts all of it there.`);
   // Unmerged branches that still exist here: size them against the default branch.
   for (const u of h.units) {
     if (u.shipped_at || !u.branch || fastForwarded.has(u.branch)) continue;
     try {
-      const stat = execFileSync("git", ["diff", "--shortstat", `${ref}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
+      const stat = execFileSync("git", ["diff", "--shortstat", `${rev}...${u.branch}`], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString();
       const n = [...stat.matchAll(/(\d+) (?:insertions?|deletions?)/g)].reduce((t, m) => t + Number(m[1]), 0);
       u.lines_changed = n || null;
     } catch { /* branch not here */ }
@@ -347,13 +391,123 @@ async function cmdHistory(args: Args): Promise<void> {
   ])));
   if (shown.length > limit) console.log(`... and ${shown.length - limit} more (--limit to show them)`);
   const t = h.totals;
-  console.log(`\n${t.measured} unit(s) measured from transcripts: ${usd(t.measured_usd)}.${t.estimated ? ` ${t.estimated} estimated: ~${usd(t.estimated_usd)} (range ${usd(t.estimated_low_usd)} to ${usd(t.estimated_high_usd)}).` : ""} ${t.unknown} unknown.`);
+  console.log(`\n${t.measured} unit(s) measured: ${usd(t.measured_usd)}.${t.estimated ? ` ${t.estimated} estimated: ~${usd(t.estimated_usd)} (range ${usd(t.estimated_low_usd)} to ${usd(t.estimated_high_usd)}).` : ""} ${t.unknown} unknown.`);
   if (shown.some((u) => u.effort.method.includes("between"))) console.log("* includes calls made on the default branch before this commit (between commits).");
   if (h.rate) console.log(`Your rate in this repo: $${h.rate.usd_per_line}/changed line (median of ${h.rate.basis_units} measured units; middle half ${"$"}${h.rate.low} to ${"$"}${h.rate.high}).`);
   for (const c of h.caveats) console.log(`- ${c}`);
   console.log(`\nTo review a shipped feature: group its units, then
   aikyu-bets open --retro --from <unit> [--from <unit> ...] --title ... --hypothesis "what it was meant to do" --metric ... --threshold ... --kill-at ... --guardrail ... --limit ...
 In Claude Code, say "backfill bets for this repo" and the skill groups units into features with you.`);
+}
+
+async function cmdSessions(args: Args): Promise<void> {
+  const { values } = parseArgs({ args, options: { days: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" } } });
+  let store: Store | null = null;
+  try { store = Store.open(); } catch { /* works before init, from this machine's transcripts */ }
+  const root = store?.root ?? findRepoRoot();
+  if (!root) throw new UserError("Run this inside a git repository.");
+  const { pricing } = loadPricing(store, PACKAGE_DIR);
+  const days = num(values.days, "days");
+  const since = days === undefined ? null : addDays(todayStr(), -days);
+  const all = (await loadSessionCosts(store, root, pricing)).filter((x) => !since || (x.last ?? "") >= since);
+  if (values.json) { console.log(JSON.stringify(all.map(({ calls: _c, ...x }) => x), null, 2)); return; }
+  const limit = num(values.limit, "limit") ?? 60;
+  console.log(`Claude Code sessions that worked in this repo${since ? ` since ${since}` : ""}, and what each cost (API-equivalent)\n`);
+  if (!all.length) console.log("None found. Sessions on this machine are read from their transcripts; cloud sessions from .bets/effort/ (written at each commit by the aikyu-bets plugin, or by import-sessions).");
+  else console.log(table(["last active", "cost", "from", "who", "where", "branch", "session"], all.slice(0, limit).map((x) => [
+    (x.last ?? "").slice(0, 10), usd(x.cost_usd), x.source, x.who ?? "unknown", x.where ?? "", (x.branches.at(-1) ?? "-").slice(0, 34),
+    x.title ? (x.title.length > 44 ? x.title.slice(0, 43) + "…" : x.title) : x.key.slice(0, 20),
+  ])));
+  if (all.length > limit) console.log(`... and ${all.length - limit} more (--limit to show them)`);
+  const total = all.reduce((t, x) => t + x.cost_usd, 0);
+  const by = (src: CostSource) => all.filter((x) => x.source === src).length;
+  console.log(`\n${all.length} session(s): ${usd(total)}. From transcripts: ${by("transcript")}; from cost files: ${by("cost file")}; from claude.ai session records: ${by("session record")}.`);
+  console.log("- Each session is counted once, from whichever source has the most cost. A session record covers every repo the session touched.");
+  console.log("- Cloud sessions from before the plugin recorded them aren't here until imported. In Claude Code, say \"import my cloud sessions for this repo\".");
+}
+
+/** owner/name of the repo's origin remote, lower-cased, or null. */
+function repoSlug(root: string): string | null {
+  try {
+    const url = execFileSync("git", ["remote", "get-url", "origin"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    const m = url.replace(/\.git$/, "").match(/[/:]([^/:]+)\/([^/:]+)$/);
+    return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+  } catch { return null; }
+}
+
+interface ImportItem {
+  cloud_session: string; transcript_session?: string | null; title?: string | null; created_at: string; updated_at: string;
+  environment_kind?: string; repos: string[]; branch?: string | null; model?: string | null;
+  usage: { cost_usd: number; input_tokens: number; output_tokens: number; cache_write_tokens: number; cache_read_tokens: number };
+}
+
+function importItemProblems(v: unknown, i: number): string[] {
+  const at = `item ${i}`;
+  if (typeof v !== "object" || v === null) return [`${at} is not an object`];
+  const o = v as Record<string, unknown>;
+  const p: string[] = [];
+  if (typeof o.cloud_session !== "string" || !/^(session|cse)_/.test(o.cloud_session)) p.push(`${at}: cloud_session must be a claude.ai session id (session_…)`);
+  for (const k of ["created_at", "updated_at"]) if (typeof o[k] !== "string" || Number.isNaN(Date.parse(o[k] as string))) p.push(`${at}: ${k} must be an ISO time`);
+  if (!Array.isArray(o.repos) || !o.repos.every((r) => typeof r === "string")) p.push(`${at}: repos must be a list of owner/name`);
+  const u = o.usage as Record<string, unknown> | undefined;
+  if (typeof u !== "object" || u === null) p.push(`${at}: usage is missing`);
+  else for (const k of ["cost_usd", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens"]) if (typeof u[k] !== "number" || !Number.isFinite(u[k]) || (u[k] as number) < 0) p.push(`${at}: usage.${k} must be a number >= 0`);
+  for (const k of ["transcript_session", "title", "branch", "model", "environment_kind"]) if (o[k] !== undefined && o[k] !== null && typeof o[k] !== "string") p.push(`${at}: ${k} must be a string or null`);
+  return p;
+}
+
+async function cmdImportSessions(args: Args): Promise<void> {
+  const { values } = parseArgs({ args, options: { file: { type: "string" }, who: { type: "string" }, repo: { type: "string" }, "dry-run": { type: "boolean" }, "no-titles": { type: "boolean" } } });
+  const store = Store.open();
+  const slug = (values.repo ?? repoSlug(store.root))?.toLowerCase() ?? null;
+  if (!values.file) {
+    console.log(`Usage: aikyu-bets import-sessions --file sessions.json [--who name] [--repo owner/name] [--no-titles] [--dry-run]
+This repo: ${slug ?? "unknown (no origin remote; pass --repo owner/name)"}
+The file is a JSON list, one item per claude.ai session, read with the claude-code-remote tools (get_session):
+  {"cloud_session": "session_…", "transcript_session": null, "title": "…", "created_at": "…", "updated_at": "…",
+   "environment_kind": "anthropic_cloud", "repos": ["owner/name"], "branch": "claude/…", "model": "…",
+   "usage": {"cost_usd": 0, "input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 0, "cache_read_tokens": 0}}
+In Claude Code, say "import my cloud sessions for this repo" and the skill reads them for you.`);
+    return;
+  }
+  if (!slug) throw new UserError("This repo has no origin remote, so imported sessions can't be matched to it. Pass --repo owner/name.");
+  let items: unknown;
+  try { items = JSON.parse(readFileSync(values.file, "utf8")); } catch (e) { throw new UserError(`Could not read ${values.file}: ${(e as Error).message.split("\n")[0]}`); }
+  if (!Array.isArray(items)) throw new UserError(`${values.file} must hold a JSON list.`);
+  const problems = items.flatMap((v, i) => importItemProblems(v, i));
+  if (problems.length) throw new UserError(`${values.file} has problems; nothing was imported:\n  ${problems.join("\n  ")}`);
+  const receipts = [...store.receipts().values()];
+  const rows: (string | number)[][] = [];
+  const skipped: string[] = [];
+  let written = 0, total = 0;
+  for (const it of items as ImportItem[]) {
+    const cloud = cloudId(it.cloud_session)!;
+    if (!it.repos.some((r) => r.toLowerCase() === slug)) { skipped.push(`${it.title ?? cloud} (${it.repos.join(", ") || "no repo"})`); continue; }
+    const record = {
+      read_at: nowIso(), title: values["no-titles"] ? null : it.title ?? null, branch: it.branch ?? null, from: new Date(it.created_at).toISOString(), to: new Date(it.updated_at).toISOString(),
+      model: it.model ?? null, cost_usd: it.usage.cost_usd, input_tokens: it.usage.input_tokens, output_tokens: it.usage.output_tokens,
+      cache_write_tokens: it.usage.cache_write_tokens, cache_read_tokens: it.usage.cache_read_tokens,
+    };
+    const prev = receipts.find((r) => r.cloud_session === cloud || (it.transcript_session && r.session === it.transcript_session) || r.session === cloud);
+    // A session's totals only grow: keep a bigger record already in the file.
+    const keep = prev?.record && prev.record.cost_usd > record.cost_usd;
+    const receipt: Receipt = prev
+      ? { ...prev, cloud_session: cloud, record: keep ? prev.record : record, updated_at: nowIso() }
+      : {
+        version: 3, session: it.transcript_session ?? cloud, cloud_session: cloud, who: values.who ?? whoAmI(),
+        where: it.environment_kind === "bridge" ? "local" : "cloud", branch: it.branch ?? null, updated_at: nowIso(),
+        claims: [], effort: {}, spans: [], record,
+      };
+    let changed = true;
+    if (!values["dry-run"]) changed = store.saveReceipt(receipt).changed;
+    if (changed) written++;
+    total += receipt.record!.cost_usd;
+    rows.push([record.to.slice(0, 10), usd(receipt.record!.cost_usd), receipt.where, (record.branch ?? "-").slice(0, 34), (record.title ?? cloud).slice(0, 44), prev ? "updated" : "new"]);
+  }
+  if (rows.length) console.log(table(["last active", "cost", "where", "branch", "session", "file"], rows));
+  console.log(`\n${rows.length} session(s) for ${slug}: ${usd(total)} as claude.ai recorded it.${values["dry-run"] ? " Dry run: nothing written." : ` ${written} cost file(s) written in ${relative(process.cwd(), store.receiptsDir()) || "."}; commit them.`}`);
+  if (skipped.length) console.log(`Skipped ${skipped.length} session(s) for other repos: ${skipped.slice(0, 10).join("; ")}${skipped.length > 10 ? "; …" : ""}`);
+  console.log("`aikyu-bets sessions` lists every session with its cost; `aikyu-bets history` puts them against what shipped.");
 }
 
 // ---------- commands ----------
@@ -1199,6 +1353,7 @@ async function cmdDoctor(): Promise<number> {
     try { const bets = store.bets(); ok(`${bets.length} bet file(s) valid`); } catch (e) { fail((e as Error).message); }
     try {
       const receipts = store.receipts();
+      if (store.newerReceipts.length) warn(`${store.newerReceipts.length} session cost file(s) were written by a newer aikyu-bets and are skipped: update the plugin.`);
       const orphans = [...receipts.values()].flatMap((r) => [...new Set(r.claims.map((c) => c.bet))].filter((id) => !store!.hasBet(id)).map((id) => `${receiptFileName(r.session)} → ${id}`));
       if (orphans.length) warn(`Session cost file(s) name a bet that doesn't exist: ${orphans.join(", ")}. That cost isn't counted.`);
       else if (receipts.size) ok(`${receipts.size} session cost file(s) valid`);
@@ -1259,6 +1414,8 @@ Over time          report · list · show · doctor
                  Test interest with ads before building: feature ads vs your current pitch, same budget
   aikyu-bets demand <id> --feature-signups N --feature-spend USD --control-signups N --control-spend USD   Running totals
   aikyu-bets history [--days 180] [--ref main] [--all] [--json]   What already shipped and what it cost. Works before init.
+  aikyu-bets sessions [--days N] [--json]   Every Claude Code session that worked in this repo, and what each cost
+  aikyu-bets import-sessions --file F [--who name] [--no-titles] [--dry-run]   Record cloud sessions' cost from claude.ai's session records
   aikyu-bets open --retro --from <unit> [--from <unit>] [--shipped YYYY-MM-DD] [--review YYYY-MM-DD] --title ... (no --p)
                  Backfill a bet for a feature that already shipped, to review whether it earns its keep.
   aikyu-bets brief <id>                          What a blind forecaster may see (never your prediction or why)
@@ -1305,6 +1462,8 @@ export async function main(argv: string[]): Promise<number> {
       case "report": cmdReport(rest); return 0;
       case "spend": await cmdSpend(rest); return 0;
       case "history": await cmdHistory(rest); return 0;
+      case "sessions": await cmdSessions(rest); return 0;
+      case "import-sessions": await cmdImportSessions(rest); return 0;
       case "doc": await cmdDoc(rest); return 0;
       case "context": cmdContext(rest); return 0;
       case "budget": cmdBudget(rest); return 0;

@@ -34,6 +34,14 @@ export interface ApiCall {
   cache_write_5m: number;
   cache_write_1h: number;
   cache_read: number;
+  /**
+   * Set on a stand-in for calls whose transcript is gone, built from a cost file: their cost as
+   * recorded, and how many calls it covers. Tokens are then zero.
+   */
+  usd?: number;
+  n?: number;
+  /** A whole session's total, with no times inside it (from a claude.ai session record). */
+  lump?: boolean;
 }
 
 export interface EffortSource {

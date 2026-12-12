@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import type { Bet, Config, Policy, Pricing } from "../model/types.js";
 import { validateBet, validateConfig, validatePolicy, validatePricing, ValidationError } from "../model/validate.js";
-import { RECEIPTS_DIR, applyReceipts, asReceipt, receiptFileName, receiptProblems, withoutReceipted, type Receipt } from "../effort/receipts.js";
+import { RECEIPTS_DIR, applyReceipts, asReceipt, isNewerReceipt, receiptFileName, receiptProblems, withClaims, withoutReceipted, type Receipt } from "../effort/receipts.js";
 
 export class UserError extends Error {}
 
@@ -81,13 +81,13 @@ export class Store {
   bet(id: string): Bet {
     const p = this.betPath(id);
     if (!existsSync(p)) throw new UserError(`No bet called "${id}". Run \`aikyu-bets list\` to see bet ids.`);
-    return this.withReceipts(validateBet(readYaml(p), p), this.receipts());
+    return this.withReceipts(validateBet(readYaml(p), p), withClaims(this.receipts()));
   }
 
   bets(): Bet[] {
     const d = join(this.dir, "bets");
     if (!existsSync(d)) return [];
-    const receipts = this.receipts();
+    const receipts = withClaims(this.receipts());
     return readdirSync(d)
       .filter((f) => f.endsWith(".yaml"))
       .sort()
@@ -102,7 +102,7 @@ export class Store {
   /** Sessions held in a cost file stay out of the YAML, so people don't edit the same lines. */
   saveBet(bet: Bet): void {
     mkdirSync(join(this.dir, "bets"), { recursive: true });
-    const receipts = this.receipts();
+    const receipts = withClaims(this.receipts());
     const out = receipts.size ? { ...bet, effort: { ...bet.effort, sessions: withoutReceipted(bet.id, bet.effort.sessions, receipts) } } : bet;
     writeFileSync(this.betPath(bet.id), YAML.stringify(out, { lineWidth: 100 }));
   }
@@ -111,15 +111,24 @@ export class Store {
     return join(this.dir, RECEIPTS_DIR);
   }
 
-  /** Every session cost file, by session id, as version 2. A malformed file is an error, like a malformed bet. */
+  /** Cost files written by a newer aikyu-bets, skipped by the last receipts() call. */
+  newerReceipts: string[] = [];
+
+  /**
+   * Every session cost file, by session id, as version 3. A malformed file is an error, like a
+   * malformed bet. A file from a newer version is skipped (and listed in newerReceipts), so one
+   * teammate's upgrade doesn't stop everyone else.
+   */
   receipts(): Map<string, Receipt> {
     const d = this.receiptsDir();
     const out = new Map<string, Receipt>();
+    this.newerReceipts = [];
     if (!existsSync(d)) return out;
     for (const f of readdirSync(d).filter((x) => x.endsWith(".json")).sort()) {
       const p = join(d, f);
       let v: unknown;
       try { v = JSON.parse(readFileSync(p, "utf8")); } catch (e) { throw new ValidationError(p, [`could not parse JSON: ${(e as Error).message.split("\n")[0]}`]); }
+      if (isNewerReceipt(v)) { this.newerReceipts.push(p); continue; }
       const problems = receiptProblems(v);
       if (problems.length) throw new ValidationError(p, problems);
       const r = asReceipt(v as Record<string, unknown>);

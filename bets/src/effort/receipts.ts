@@ -1,14 +1,20 @@
 // Copyright 2026 Derek Choy. Licensed under the Apache License, Version 2.0.
 //
-// Session cost files: .bets/effort/<session-id>.json, one per Claude Code session that worked on a
-// bet. Each file is written only by its own session, so git merges them from many sessions,
+// Session cost files: .bets/effort/<session-id>.json, one per Claude Code session that worked in
+// the repo. Each file is written by its own session, so git merges them from many sessions,
 // machines and people without conflicts. Cloud containers are deleted when a session ends, so this
 // file, committed with the work, is the only copy of a cloud session's cost that survives.
+//
+// A file holds up to three things:
+//   claims/effort  which bets the session counted toward, and when (see below), and each one's share
+//   spans          the session's cost in this repo by branch, cut at commits, for `history`
+//   record         the session's totals as claude.ai recorded them, read by `import-sessions` for
+//                  sessions whose transcripts are gone (written by the importing session)
 //
 // A cost file is the authority on which bet its session counts toward, and when. A session can move
 // from one bet to another: each claim counts the session's calls from that moment until the next
 // claim, so earlier work stays with the earlier bet. A session never counts toward a bet it hasn't
-// claimed, even if it touched that bet's branch.
+// claimed, even if it touched that bet's branch. A file with no claims says nothing about bets.
 
 import type { SessionEffort } from "../model/types.js";
 
@@ -18,22 +24,55 @@ export interface Claim {
   from: string;
 }
 
+/** The session's calls in this repo on one branch, between two commits. */
+export interface Span {
+  branch: string | null;
+  /** First and last call in the span. */
+  from: string;
+  to: string;
+  calls: number;
+  cost_usd: number;
+  unpriced_models: string[];
+}
+
+/** A session's totals as claude.ai recorded them (get_session's usage). Covers every repo the session touched. */
+export interface SessionRecord {
+  read_at: string;
+  title: string | null;
+  branch: string | null;
+  /** When the session was created and last updated. */
+  from: string;
+  to: string;
+  model: string | null;
+  cost_usd: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_write_tokens: number;
+  cache_read_tokens: number;
+}
+
 export interface Receipt {
-  version: 2;
+  version: 3;
+  /** The transcript's session id (CLAUDE_CODE_SESSION_ID), or the claude.ai id when only that is known. */
   session: string;
+  /** The claude.ai session id (session_…), when the session ran in or through claude.ai. */
+  cloud_session: string | null;
   /** Who ran the session, as they chose to be named (git user.name or AIKYU_BETS_WHO). Never an email. */
   who: string | null;
   /** "cloud" or "local", or whatever AIKYU_BETS_WHERE says. */
   where: string;
   branch: string | null;
   updated_at: string;
-  /** In time order. The last one is the bet the session counts toward now. */
+  /** In time order. The last one is the bet the session counts toward now. May be empty. */
   claims: Claim[];
   /** Per claimed bet: the session's calls inside its claims and the bet's window; null while there are none. */
   effort: Record<string, SessionEffort | null>;
+  spans: Span[];
+  record: SessionRecord | null;
 }
 
 export const RECEIPTS_DIR = "effort";
+export const RECEIPT_VERSION = 3;
 /** A version 1 file's single claim starts here: it counted everything inside the bet's window. */
 const SINCE_ALWAYS = "1970-01-01T00:00:00.000Z";
 
@@ -43,25 +82,38 @@ export function receiptFileName(session: string): string {
   return `${safe}.json`;
 }
 
+/** claude.ai names a session cse_… in the container and session_… in its API: one id, two spellings. */
+export function cloudId(id: string | undefined | null): string | null {
+  if (!id) return null;
+  return id.replace(/^cse_/, "session_");
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const time = (v: unknown) => typeof v === "string" && !Number.isNaN(Date.parse(v));
 
 function effortProblems(e: unknown, at: string): string[] {
   if (e === null) return [];
   if (!isObj(e)) return [`${at} must be an object or null`];
   const p: string[] = [];
   for (const k of ["calls", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "cost_usd", "active_minutes"]) {
-    if (typeof e[k] !== "number" || !Number.isFinite(e[k]) || (e[k] as number) < 0) p.push(`${at}.${k} must be a number >= 0`);
+    if (!num(e[k])) p.push(`${at}.${k} must be a number >= 0`);
   }
   for (const k of ["first", "last"]) if (typeof e[k] !== "string") p.push(`${at}.${k} must be a string`);
   for (const k of ["models", "unpriced_models"]) if (!Array.isArray(e[k])) p.push(`${at}.${k} must be a list`);
   return p;
 }
 
-/** Check a parsed cost file (version 1 or 2). Returns a list of problems; empty means it is usable. */
+/** A file written by a newer aikyu-bets. It is skipped, not treated as broken. */
+export function isNewerReceipt(v: unknown): boolean {
+  return isObj(v) && typeof v.version === "number" && v.version > RECEIPT_VERSION;
+}
+
+/** Check a parsed cost file (version 1 to 3). Returns a list of problems; empty means it is usable. */
 export function receiptProblems(v: unknown): string[] {
   if (!isObj(v)) return ["not a JSON object"];
   const p: string[] = [];
-  if (v.version !== 1 && v.version !== 2) return ["version must be 1 or 2"];
+  if (v.version !== 1 && v.version !== 2 && v.version !== 3) return ["version must be 1, 2 or 3"];
   for (const k of ["session", "where", "updated_at"]) if (typeof v[k] !== "string" || !v[k]) p.push(`${k} must be a non-empty string`);
   for (const k of ["who", "branch"]) if (v[k] !== null && typeof v[k] !== "string") p.push(`${k} must be a string or null`);
   if (v.version === 1) {
@@ -69,30 +121,56 @@ export function receiptProblems(v: unknown): string[] {
     p.push(...effortProblems(v.effort, "effort"));
     return p;
   }
-  if (!Array.isArray(v.claims) || !v.claims.length) p.push("claims must be a non-empty list");
+  if (!Array.isArray(v.claims) || (v.version === 2 && !v.claims.length)) p.push(v.version === 2 ? "claims must be a non-empty list" : "claims must be a list");
   else {
     let last = -Infinity;
     v.claims.forEach((c, i) => {
-      if (!isObj(c) || typeof c.bet !== "string" || !c.bet || typeof c.from !== "string" || Number.isNaN(Date.parse(c.from))) { p.push(`claims[${i}] must have a bet and an ISO from time`); return; }
-      if (Date.parse(c.from) < last) p.push(`claims[${i}] is earlier than the claim before it`);
-      last = Date.parse(c.from);
+      if (!isObj(c) || typeof c.bet !== "string" || !c.bet || !time(c.from)) { p.push(`claims[${i}] must have a bet and an ISO from time`); return; }
+      if (Date.parse(c.from as string) < last) p.push(`claims[${i}] is earlier than the claim before it`);
+      last = Date.parse(c.from as string);
     });
   }
   if (!isObj(v.effort)) p.push("effort must be an object keyed by bet id");
   else for (const [k, e] of Object.entries(v.effort)) p.push(...effortProblems(e, `effort.${k}`));
+  if (v.version === 2) return p;
+  if (v.cloud_session !== null && typeof v.cloud_session !== "string") p.push("cloud_session must be a string or null");
+  if (!Array.isArray(v.spans)) p.push("spans must be a list");
+  else v.spans.forEach((sp, i) => {
+    if (!isObj(sp) || (sp.branch !== null && typeof sp.branch !== "string") || !time(sp.from) || !time(sp.to) || !num(sp.calls) || !num(sp.cost_usd) || !Array.isArray(sp.unpriced_models)) {
+      p.push(`spans[${i}] must have branch, from, to, calls, cost_usd and unpriced_models`);
+    }
+  });
+  if (v.record !== null) {
+    const r = v.record;
+    if (!isObj(r)) p.push("record must be an object or null");
+    else {
+      if (!time(r.read_at) || !time(r.from) || !time(r.to)) p.push("record.read_at, from and to must be ISO times");
+      for (const k of ["title", "branch", "model"]) if (r[k] !== null && typeof r[k] !== "string") p.push(`record.${k} must be a string or null`);
+      for (const k of ["cost_usd", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens"]) if (!num(r[k])) p.push(`record.${k} must be a number >= 0`);
+    }
+  }
   return p;
 }
 
-/** A checked cost file as version 2. A version 1 file becomes one claim covering the bet's whole window. */
+/**
+ * A checked cost file as version 3. A version 1 file becomes one claim covering the bet's whole
+ * window; versions 1 and 2 have no spans or record.
+ */
 export function asReceipt(v: Record<string, unknown>): Receipt {
-  if (v.version === 2) return v as unknown as Receipt;
+  if (v.version === 3) return v as unknown as Receipt;
+  if (v.version === 2) return { ...(v as unknown as Omit<Receipt, "version">), version: 3, cloud_session: null, spans: [], record: null };
   const { bet, effort, ...rest } = v as Record<string, unknown> & { bet: string; effort: SessionEffort | null };
-  return { ...(rest as Omit<Receipt, "version" | "claims" | "effort">), version: 2, claims: [{ bet, from: SINCE_ALWAYS }], effort: { [bet]: effort } };
+  return { ...(rest as Omit<Receipt, "version" | "claims" | "effort">), version: 3, claims: [{ bet, from: SINCE_ALWAYS }], effort: { [bet]: effort }, cloud_session: null, spans: [], record: null };
 }
 
-/** The bet the session counts toward now. */
-export function currentBet(r: Receipt): string {
-  return r.claims[r.claims.length - 1]!.bet;
+/** The bet the session counts toward now, if any. */
+export function currentBet(r: Receipt): string | null {
+  return r.claims.at(-1)?.bet ?? null;
+}
+
+/** Only the cost files that claim a bet: the rest say nothing about bets, so branch rules still apply. */
+export function withClaims(receipts: Map<string, Receipt>): Map<string, Receipt> {
+  return new Map([...receipts].filter(([, r]) => r.claims.length > 0));
 }
 
 export function claims(r: Receipt, betId: string): boolean {

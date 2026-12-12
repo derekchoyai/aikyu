@@ -153,14 +153,18 @@ export function buildHistory(
   const split = new Map<string, ApiCall[]>();
   for (const [branch, shas] of opts.fastForwarded ?? []) {
     const own = firstParent.filter((g) => shas.has(g.sha));
-    const cs = byBranch.get(branch) ?? [];
-    if (!own.length || !cs.length) continue;
+    const all = byBranch.get(branch) ?? [];
+    if (!own.length || !all.length) continue;
+    // A session's imported total has no times inside it: it goes to the branch's last commit.
+    const cs = all.filter((c) => !c.lump);
     let start = -Infinity;
     for (const g of own) {
       const end = Date.parse(g.date);
       split.set(g.sha, cs.filter((c) => c.ts > start && c.ts <= end));
       start = end;
     }
+    const last = own.at(-1)!.sha;
+    split.set(last, [...split.get(last)!, ...all.filter((c) => c.lump)]);
     const tail = cs.filter((c) => c.ts > start);
     if (tail.length) byBranch.set(branch, tail); else byBranch.delete(branch);
   }
@@ -215,8 +219,8 @@ export function buildHistory(
     }
   }
 
-  if (!transcriptsFrom) caveats.push("No Claude Code transcripts for this repo are on disk, so nothing is measured and nothing can be estimated.");
-  else caveats.push(`Transcripts reach back to ${transcriptsFrom.slice(0, 10)}. Claude Code deletes them after cleanupPeriodDays (default 30): raise it in ~/.claude/settings.json to keep more history.`);
+  if (!transcriptsFrom) caveats.push("No Claude Code transcripts or session cost files for this repo, so nothing is measured and nothing can be estimated.");
+  else caveats.push(`Measured cost reaches back to ${transcriptsFrom.slice(0, 10)}. Claude Code deletes local transcripts after cleanupPeriodDays (default 30): raise it in ~/.claude/settings.json to keep more history. Cloud sessions are measured from their cost files (written at each commit) and imported session records.`);
   if (!rate && transcriptsFrom) caveats.push(`Fewer than ${MIN_RATE_UNITS} measured units with ${MIN_RATE_LINES}+ changed lines, so older units are not estimated.`);
   if (rate && !anyMarks) caveats.push("No commit carries an AI co-author trailer, so estimates assume every older unit was agent-built. Treat them as an upper bound.");
   if (rate) caveats.push("Estimates assume older work cost what recent work costs per changed line. Lines are a weak proxy: a one-line fix can take an hour of agent time. Use them as a range, not a number.");
@@ -249,6 +253,19 @@ export function defaultRef(root: string): string {
     try { git(["rev-parse", "--verify", "-q", `refs/heads/${b}`]); return b; } catch { /* try next */ }
   }
   try { return git(["rev-parse", "--abbrev-ref", "HEAD"]); } catch { return "HEAD"; }
+}
+
+/**
+ * The revision to read for a branch: the branch, or origin's copy of it when that is ahead. In a
+ * cloud clone work is pushed straight to origin, so the local branch is often days behind.
+ */
+export function resolveRef(root: string, ref: string): string {
+  const git = (args: string[]) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  const has = (r: string) => { try { git(["rev-parse", "--verify", "-q", `${r}^{commit}`]); return true; } catch { return false; } };
+  const remote = `origin/${ref}`;
+  if (ref.startsWith("origin/") || !has(remote)) return ref;
+  if (!has(ref)) return remote;
+  try { git(["merge-base", "--is-ancestor", ref, remote]); return remote; } catch { return ref; }
 }
 
 /** First-parent history of ref: what landed on it, with each merge diffed against its first parent. */

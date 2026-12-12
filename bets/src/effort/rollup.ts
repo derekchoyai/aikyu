@@ -27,6 +27,7 @@ export function priceFor(pricing: Pricing, model: string, speed: string | null):
 
 /** API-equivalent USD for one call, or null if the model (or its fast mode) has no price. */
 export function callCost(pricing: Pricing, c: ApiCall): number | null {
+  if (c.usd !== undefined) return c.usd;
   const p = priceFor(pricing, c.model, c.speed);
   if (!p) return null;
   return (
@@ -99,7 +100,7 @@ export function sessionEfforts(calls: ApiCall[], pricing: Pricing, idleGapMinute
     }
     const ts = cs.map((c) => c.ts);
     out[session] = {
-      calls: cs.length,
+      calls: cs.reduce((s, c) => s + (c.n ?? 1), 0),
       input_tokens: cs.reduce((s, c) => s + c.input, 0),
       output_tokens: cs.reduce((s, c) => s + c.output, 0),
       cache_write_tokens: cs.reduce((s, c) => s + c.cache_write_5m + c.cache_write_1h, 0),

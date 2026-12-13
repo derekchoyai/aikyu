@@ -273,6 +273,13 @@
                 "cache_read_tokens": {
                   "type": "number",
                   "minimum": 0
+                },
+                "repos": {
+                  "description": "Every repo the session worked in, as claude.ai listed them. With more than one, cost_usd is the whole session's, not this repo's share.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               }
             }

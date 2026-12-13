@@ -426,7 +426,8 @@ still keeps each session's totals, and a Claude Code cloud session can read them
 cloud sessions for this repo"*: the skill finds the sessions that worked in this repo and
 `aikyu-bets import-sessions` writes their totals into `.bets/effort/`. A claude.ai record is one
 total per session, counted on the branch the session ended on, and it covers every repo the
-session touched. Sessions deleted from claude.ai are gone.
+session touched: `sessions` marks with `*` the ones that also worked in other repos, since their
+whole cost is counted here. Sessions deleted from claude.ai are gone.
 
 `show` and `report` split agent spend by person and by environment:
 

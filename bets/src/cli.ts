@@ -334,7 +334,7 @@ async function loadHistory(store: Store | null, opts: { since: string | null; re
   }
   const h = buildHistory(commits, calls, { ref, since: opts.since, pricing, idleGapMinutes: store?.config().idle_gap_minutes ?? 5, betBranches, fastForwarded });
   const lumps = sessions.filter((x) => x.source === "session record" && x.calls.some((c) => !opts.since || c.ts >= Date.parse(opts.since)));
-  if (lumps.length) h.caveats.push(`${lumps.length} session(s) are counted from claude.ai's record: one total each, on the branch the session ended on. A session that worked on several branches or repos counts all of it there.`);
+  if (lumps.length) h.caveats.push(`${lumps.length} session(s) are counted from claude.ai's record: one total each, on the branch the session ended on. A session that worked on several branches or repos counts all of it there${lumps.some((x) => x.repos.length > 1) ? ` (${lumps.filter((x) => x.repos.length > 1).length} of them also worked in other repos)` : ""}.`);
   // Unmerged branches that still exist here: size them against the default branch.
   for (const u of h.units) {
     if (u.shipped_at || !u.branch || fastForwarded.has(u.branch)) continue;
@@ -415,15 +415,22 @@ async function cmdSessions(args: Args): Promise<void> {
   console.log(`Claude Code sessions that worked in this repo${since ? ` since ${since}` : ""}, and what each cost (API-equivalent)\n`);
   if (!all.length) console.log("None found. Sessions on this machine are read from their transcripts; cloud sessions from .bets/effort/ (written at each commit by the aikyu-bets plugin, or by import-sessions).");
   else console.log(table(["last active", "cost", "from", "who", "where", "branch", "session"], all.slice(0, limit).map((x) => [
-    (x.last ?? "").slice(0, 10), usd(x.cost_usd), x.source, x.who ?? "unknown", x.where ?? "", (x.branches.at(-1) ?? "-").slice(0, 34),
+    (x.last ?? "").slice(0, 10), usd(x.cost_usd) + (x.repos.length > 1 ? "*" : ""), x.source, x.who ?? "unknown", x.where ?? "", (x.branches.at(-1) ?? "-").slice(0, 34),
     x.title ? (x.title.length > 44 ? x.title.slice(0, 43) + "…" : x.title) : x.key.slice(0, 20),
   ])));
   if (all.length > limit) console.log(`... and ${all.length - limit} more (--limit to show them)`);
   const total = all.reduce((t, x) => t + x.cost_usd, 0);
   const by = (src: CostSource) => all.filter((x) => x.source === src).length;
   console.log(`\n${all.length} session(s): ${usd(total)}. From transcripts: ${by("transcript")}; from cost files: ${by("cost file")}; from claude.ai session records: ${by("session record")}.`);
+  const shared = all.filter((x) => x.repos.length > 1);
+  if (shared.length) console.log(sharedNote(shared.length, shared.reduce((t, x) => t + x.cost_usd, 0)));
   console.log("- Each session is counted once, from whichever source has the most cost. A session record covers every repo the session touched.");
   console.log("- Cloud sessions from before the plugin recorded them aren't here until imported. In Claude Code, say \"import my cloud sessions for this repo\".");
+}
+
+/** The footnote for sessions marked * : their cost is the whole session's, across repos. */
+function sharedNote(n: number, cost: number): string {
+  return `* ${n} session(s) also worked in other repos: ${usd(cost)} of the total is their whole cost, not this repo's share. claude.ai doesn't split a session's cost by repo.`;
 }
 
 /** owner/name of the repo's origin remote, lower-cased, or null. */
@@ -479,14 +486,14 @@ In Claude Code, say "import my cloud sessions for this repo" and the skill reads
   const receipts = [...store.receipts().values()];
   const rows: (string | number)[][] = [];
   const skipped: string[] = [];
-  let written = 0, total = 0;
+  let written = 0, total = 0, shared = 0, sharedCost = 0;
   for (const it of items as ImportItem[]) {
     const cloud = cloudId(it.cloud_session)!;
     if (!it.repos.some((r) => r.toLowerCase() === slug)) { skipped.push(`${it.title ?? cloud} (${it.repos.join(", ") || "no repo"})`); continue; }
     const record = {
       read_at: nowIso(), title: values["no-titles"] ? null : it.title ?? null, branch: it.branch ?? null, from: new Date(it.created_at).toISOString(), to: new Date(it.updated_at).toISOString(),
       model: it.model ?? null, cost_usd: it.usage.cost_usd, input_tokens: it.usage.input_tokens, output_tokens: it.usage.output_tokens,
-      cache_write_tokens: it.usage.cache_write_tokens, cache_read_tokens: it.usage.cache_read_tokens,
+      cache_write_tokens: it.usage.cache_write_tokens, cache_read_tokens: it.usage.cache_read_tokens, repos: it.repos,
     };
     const prev = receipts.find((r) => r.cloud_session === cloud || (it.transcript_session && r.session === it.transcript_session) || r.session === cloud);
     // A session's totals only grow: keep a bigger record already in the file.
@@ -502,10 +509,13 @@ In Claude Code, say "import my cloud sessions for this repo" and the skill reads
     if (!values["dry-run"]) changed = store.saveReceipt(receipt).changed;
     if (changed) written++;
     total += receipt.record!.cost_usd;
-    rows.push([record.to.slice(0, 10), usd(receipt.record!.cost_usd), receipt.where, (record.branch ?? "-").slice(0, 34), (record.title ?? cloud).slice(0, 44), prev ? "updated" : "new"]);
+    const isShared = (receipt.record!.repos?.length ?? 0) > 1;
+    if (isShared) { shared++; sharedCost += receipt.record!.cost_usd; }
+    rows.push([record.to.slice(0, 10), usd(receipt.record!.cost_usd) + (isShared ? "*" : ""), receipt.where, (record.branch ?? "-").slice(0, 34), (record.title ?? cloud).slice(0, 44), prev ? "updated" : "new"]);
   }
   if (rows.length) console.log(table(["last active", "cost", "where", "branch", "session", "file"], rows));
   console.log(`\n${rows.length} session(s) for ${slug}: ${usd(total)} as claude.ai recorded it.${values["dry-run"] ? " Dry run: nothing written." : ` ${written} cost file(s) written in ${relative(process.cwd(), store.receiptsDir()) || "."}; commit them.`}`);
+  if (shared) console.log(sharedNote(shared, sharedCost));
   if (skipped.length) console.log(`Skipped ${skipped.length} session(s) for other repos: ${skipped.slice(0, 10).join("; ")}${skipped.length > 10 ? "; …" : ""}`);
   console.log("`aikyu-bets sessions` lists every session with its cost; `aikyu-bets history` puts them against what shipped.");
 }

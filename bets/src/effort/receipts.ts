@@ -49,6 +49,8 @@ export interface SessionRecord {
   output_tokens: number;
   cache_write_tokens: number;
   cache_read_tokens: number;
+  /** Every repo the session worked in, as claude.ai listed them. With more than one, the cost is the whole session's, not this repo's share. Absent in records written by 0.6.0. */
+  repos?: string[];
 }
 
 export interface Receipt {
@@ -147,6 +149,7 @@ export function receiptProblems(v: unknown): string[] {
       if (!time(r.read_at) || !time(r.from) || !time(r.to)) p.push("record.read_at, from and to must be ISO times");
       for (const k of ["title", "branch", "model"]) if (r[k] !== null && typeof r[k] !== "string") p.push(`record.${k} must be a string or null`);
       for (const k of ["cost_usd", "input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens"]) if (!num(r[k])) p.push(`record.${k} must be a number >= 0`);
+      if (r.repos !== undefined && !(Array.isArray(r.repos) && r.repos.every((x) => typeof x === "string"))) p.push("record.repos must be a list of owner/name");
     }
   }
   return p;

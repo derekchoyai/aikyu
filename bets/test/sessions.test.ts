@@ -132,7 +132,8 @@ test("a session on no bet records its cost at each commit; after it ends, histor
   assert.equal(unit("branch:claude/feature-x").shipped_at, "2026-12-02");
 
   // Import claude.ai's records: this session's total (bigger: it includes calls after the last
-  // commit), an older session with no cost file, and one for another repo.
+  // commit), an older session with no cost file that also worked in another repo, and one for
+  // another repo only.
   const item = (id: string, title: string, repos: string[], branch: string, cost: number, from: string, to: string) => ({
     cloud_session: id, transcript_session: null, title, created_at: from, updated_at: to, environment_kind: "anthropic_cloud", repos, branch, model: "model-a",
     usage: { cost_usd: cost, input_tokens: 1, output_tokens: 1, cache_write_tokens: 0, cache_read_tokens: 0 },
@@ -140,23 +141,30 @@ test("a session on no bet records its cost at each commit; after it ends, histor
   const items = join(base, "sessions.json");
   writeFileSync(items, JSON.stringify([
     item("session_abc", "Feature X", ["acme/shop"], "claude/feature-x", 1.5, "2026-12-02T09:55:00Z", "2026-12-02T10:40:00Z"),
-    item("session_old", "Old thread", ["Acme/Shop"], "claude/old", 2, "2026-11-20T10:00:00Z", "2026-11-21T10:00:00Z"),
+    item("session_old", "Old thread", ["Acme/Shop", "acme/other"], "claude/old", 2, "2026-11-20T10:00:00Z", "2026-11-21T10:00:00Z"),
     item("session_zzz", "Elsewhere", ["acme/other"], "main", 9, "2026-11-20T10:00:00Z", "2026-11-21T10:00:00Z"),
   ]));
   const out = cli(["import-sessions", "--file", items]);
   assert.match(out, /2 session\(s\) for acme\/shop: \$3\.50/);
   assert.match(out, /Skipped 1 session\(s\) for other repos: Elsewhere \(acme\/other\)/);
+  assert.match(out, /\$2\.00\*/, "a session shared with another repo is marked");
+  assert.match(out, /\* 1 session\(s\) also worked in other repos: \$2\.00 of the total is their whole cost/);
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, ".bets", "effort", "session_old.json"), "utf8")).record.repos, ["Acme/Shop", "acme/other"]);
   assert.deepEqual(readdirSync(join(repo, ".bets", "effort")).sort(), ["sess-x.json", "session_old.json"], "the record joins the session's own file");
   s = JSON.parse(cli(["sessions", "--json"]));
   assert.deepEqual(s.map((x: { key: string; source: string; cost_usd: number; title: string }) => [x.key, x.source, x.cost_usd, x.title]), [
     ["session_abc", "session record", 1.5, "Feature X"],
     ["session_old", "session record", 2, "Old thread"],
   ]);
-  assert.match(cli(["sessions"]), /2 session\(s\): \$3\.50\. From transcripts: 0; from cost files: 0; from claude\.ai session records: 2\./);
+  assert.deepEqual(s.map((x: { repos: string[] }) => x.repos), [["acme/shop"], ["Acme/Shop", "acme/other"]]);
+  const listed = cli(["sessions"]);
+  assert.match(listed, /2 session\(s\): \$3\.50\. From transcripts: 0; from cost files: 0; from claude\.ai session records: 2\./);
+  assert.match(listed, /\* 1 session\(s\) also worked in other repos: \$2\.00/);
   h = JSON.parse(cli(["history", "--json"]));
   assert.equal(unit("branch:claude/feature-x").effort.cost_usd, 1.5, "counted once, not 1.40 + 1.50");
   assert.equal(unit("branch:claude/old").effort.cost_usd, 2);
   assert.equal(unit("branch:claude/old").shipped_at, null);
+  assert.ok(h.caveats.some((c: string) => /\(1 of them also worked in other repos\)/.test(c)), JSON.stringify(h.caveats));
   // Importing again changes nothing; a smaller record never replaces a bigger one.
   assert.match(cli(["import-sessions", "--file", items]), / 0 cost file\(s\) written/);
 

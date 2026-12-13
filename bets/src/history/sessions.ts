@@ -27,6 +27,8 @@ export interface SessionCost {
   last: string | null;
   cost_usd: number;
   source: CostSource;
+  /** For a cost from a session record: every repo the session worked in (empty when unknown). More than one means the cost is shared with other repos, not split. */
+  repos: string[];
   /** What the other sources had, for checking. */
   also: { source: CostSource; cost_usd: number }[];
   /** The counted calls (or stand-ins), under `key`, for history. */
@@ -80,6 +82,7 @@ export function sessionCosts(transcriptCalls: ApiCall[], receipts: Iterable<Rece
       last: lump ? rec.to : new Date(Math.max(...ts)).toISOString(),
       cost_usd: r2(best.cost),
       source: best.source,
+      repos: lump ? rec.repos ?? [] : [],
       also: priced.filter((o) => o !== best).map((o) => ({ source: o.source, cost_usd: r2(o.cost) })),
       calls: best.calls,
     });
